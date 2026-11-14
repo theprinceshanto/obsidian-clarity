@@ -53,18 +53,19 @@ Optional: point the core **Daily notes** plugin at `Clarity/Daily` with date for
 ## Planner syntax
 
 ```markdown
-## Recurring
+## Reminder & Recurring Tasks
 - [daily] Write 300 words
 - [daily 08:30] Process inbox
 - [weekly:Sat 10:00] Weekly review
 - [monthly:15] Pay invoices
+- [once:2026-11-20 15:00] Call the dentist
 
 ## Habits
 - Read 20 minutes
 - Walk outside
 ```
 
-Weekdays are `Sun` to `Sat`. A monthly item on day 29–31 runs on the last day of shorter months. Items with a time also become reminders. **Clarity: Open planner** reports lines it cannot read.
+Weekdays are `Sun` to `Sat`. A monthly item on day 29–31 runs on the last day of shorter months. `once:` sets an item for a single date. Items with a time also become reminders, so a one-time item with a time is a one-off reminder. In Live Preview each line is an editable row: pick Daily, Weekly, Monthly or One time, set the weekday, day or date, and the time. Notes made before the section was renamed from `## Recurring` still work. **Clarity: Open planner** reports lines it cannot read.
 
 ## Note formats
 

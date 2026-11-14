@@ -1,6 +1,6 @@
 // Domain model for Clarity notes. Pure types and constants; no Obsidian imports.
 
-export type Cadence = 'daily' | 'weekly' | 'monthly';
+export type Cadence = 'daily' | 'weekly' | 'monthly' | 'once';
 
 export interface RecurringItem {
   text: string;
@@ -9,6 +9,8 @@ export interface RecurringItem {
   weekday?: number;
   /** 1–31; clamps to the month's last day. Monthly items only. */
   dayOfMonth?: number;
+  /** YYYY-MM-DD. One-time items only. */
+  date?: string;
   /** 24-hour HH:MM. A timed item also seeds a reminder. */
   time?: string;
 }
@@ -56,7 +58,9 @@ export const HEADINGS = {
   tasks: 'Tasks',
   habits: 'Habits',
   notes: 'Notes',
-  recurring: 'Recurring',
+  recurring: 'Reminder & Recurring Tasks',
+  /** The planner section's name before it was renamed; still read, so older planners keep working. */
+  recurringLegacy: 'Recurring',
   links: 'Links',
   sourceConnections: 'Source connections',
   nextActions: 'Next actions',

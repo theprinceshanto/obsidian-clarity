@@ -1,9 +1,10 @@
 // Planner syntax and recurrence rules.
-// Line formats: `- [daily] text`, `- [daily 08:30] text`, `- [weekly:Sat 10:00] text`, `- [monthly:15] text`.
+// Line formats: `- [daily] text`, `- [daily 08:30] text`, `- [weekly:Sat 10:00] text`, `- [monthly:15] text`,
+// `- [once:2026-11-20 15:00] text` (one time, on that date).
 
-import { daysInMonth, fromDateKey, shiftDateKey } from './dates';
-import { sectionLines } from './sections';
-import { HEADINGS, type Planner, type RecurringItem } from './types';
+import { daysInMonth, fromDateKey, isDateKey, shiftDateKey, toDateKey } from './dates';
+import { findSection, sectionLines } from './sections';
+import { HEADINGS, type Cadence, type Planner, type RecurringItem } from './types';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const LIST_ITEM = /^\s*[-*+]\s+(.*)$/;
@@ -30,12 +31,16 @@ function parseItem(rest: string): ParseResult {
     if (weekday < 0) return { error: `"${arg ?? ''}" is not a weekday. Use Sun, Mon, Tue, Wed, Thu, Fri or Sat.` };
     return withTime({ text, cadence: 'weekly', weekday });
   }
+  if (kind === 'once') {
+    if (!isDateKey(arg ?? '')) return { error: `"${arg ?? ''}" is not a date like 2026-11-20.` };
+    return withTime({ text, cadence: 'once', date: arg });
+  }
   if (kind === 'monthly') {
     const day = /^\d{1,2}$/.test(arg ?? '') ? Number(arg) : NaN;
     if (!(day >= 1 && day <= 31)) return { error: `"${arg ?? ''}" is not a day of the month from 1 to 31.` };
     return withTime({ text, cadence: 'monthly', dayOfMonth: day });
   }
-  return { error: `"${schedule}" is not a schedule. Use daily, weekly:<day> or monthly:<day>.` };
+  return { error: `"${schedule}" is not a schedule. Use daily, weekly:<day>, monthly:<day> or once:<date>.` };
 }
 
 export function parsePlannerLine(text: string): RecurringItem | null {
@@ -47,14 +52,17 @@ export function parsePlannerLine(text: string): RecurringItem | null {
 
 export function formatPlannerLine(item: RecurringItem): string {
   const schedule =
-    item.cadence === 'daily' ? 'daily' : item.cadence === 'weekly' ? `weekly:${WEEKDAYS[item.weekday ?? 0]}` : `monthly:${item.dayOfMonth ?? 1}`;
+    item.cadence === 'daily' ? 'daily'
+      : item.cadence === 'weekly' ? `weekly:${WEEKDAYS[item.weekday ?? 0]}`
+      : item.cadence === 'once' ? `once:${item.date ?? toDateKey(new Date())}`
+      : `monthly:${item.dayOfMonth ?? 1}`;
   return `- [${schedule}${item.time ? ` ${item.time}` : ''}] ${item.text}`;
 }
 
 export function parsePlanner(md: string): { planner: Planner; problems: { line: number; text: string; reason: string }[] } {
   const recurring: RecurringItem[] = [];
   const problems: { line: number; text: string; reason: string }[] = [];
-  for (const { text, line } of sectionLines(md, HEADINGS.recurring)) {
+  for (const { text, line } of [...sectionLines(md, HEADINGS.recurring), ...sectionLines(md, HEADINGS.recurringLegacy)]) {
     const li = LIST_ITEM.exec(text);
     if (!li) continue;
     const r = parseItem(li[1]);
@@ -80,6 +88,8 @@ export function appliesOn(item: RecurringItem, dateKey: string): boolean {
       return d.getDay() === item.weekday;
     case 'monthly':
       return item.dayOfMonth !== undefined && d.getDate() === Math.min(item.dayOfMonth, daysInMonth(dateKey));
+    case 'once':
+      return item.date === dateKey;
     default:
       return false;
   }
@@ -98,7 +108,10 @@ export function upcomingAgenda(items: RecurringItem[], fromKey: string, days: nu
 }
 
 export const cadenceLabel = (item: RecurringItem): string =>
-  item.cadence === 'daily' ? 'daily' : item.cadence === 'weekly' ? `weekly on ${WEEKDAYS[item.weekday ?? 0]}` : `monthly on day ${item.dayOfMonth}`;
+  item.cadence === 'daily' ? 'daily'
+    : item.cadence === 'weekly' ? `weekly on ${WEEKDAYS[item.weekday ?? 0]}`
+    : item.cadence === 'once' ? `once on ${item.date}`
+    : `monthly on day ${item.dayOfMonth}`;
 
 export const PLANNER_TEMPLATE = [
   '---',
@@ -106,7 +119,7 @@ export const PLANNER_TEMPLATE = [
   '---',
   'New daily notes get every item below that applies to their date. Timed items also become reminders.',
   '',
-  '## Recurring',
+  '## Reminder & Recurring Tasks',
   '- [daily 08:30] Process inbox',
   '- [daily] Write 300 words',
   '- [weekly:Sat 10:00] Weekly review',
@@ -117,3 +130,25 @@ export const PLANNER_TEMPLATE = [
   '- Walk outside',
   '',
 ].join('\n');
+
+/** The item with a new cadence: weekday and day-of-month carry over when there is one, else a sensible default. */
+export function withCadence(item: RecurringItem, cadence: Cadence, today: string = toDateKey(new Date())): RecurringItem {
+  const { text, time } = item;
+  const base: RecurringItem = { text, cadence, ...(time ? { time } : {}) };
+  if (cadence === 'weekly') return { ...base, weekday: item.weekday ?? 1 };
+  if (cadence === 'monthly') return { ...base, dayOfMonth: item.dayOfMonth ?? 1 };
+  if (cadence === 'once') return { ...base, date: item.date ?? today };
+  return base;
+}
+
+/** The item with its time set, or removed when `time` is empty. */
+export function withTime(item: RecurringItem, time: string): RecurringItem {
+  const { time: _old, ...rest } = item;
+  return validTime(time) ? { ...rest, time } : rest;
+}
+
+/** The heading this planner uses for its reminders and recurring tasks: the current name, or the older "Recurring". */
+export function recurringHeading(md: string): string {
+  if (!findSection(md, HEADINGS.recurring) && findSection(md, HEADINGS.recurringLegacy)) return HEADINGS.recurringLegacy;
+  return HEADINGS.recurring;
+}

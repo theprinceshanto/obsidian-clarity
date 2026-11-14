@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  PLANNER_TEMPLATE, appliesOn, cadenceLabel, formatPlannerLine, itemsForDate, parsePlanner, parsePlannerLine, upcomingAgenda,
+  PLANNER_TEMPLATE, appliesOn, cadenceLabel, formatPlannerLine, itemsForDate, parsePlanner, parsePlannerLine, recurringHeading, upcomingAgenda, withCadence, withTime,
 } from '../../src/core/recurrence';
 import type { RecurringItem } from '../../src/core/types';
 
@@ -93,5 +93,76 @@ describe('parsePlanner', () => {
     expect(planner.recurring).toHaveLength(4);
     expect(planner.habits.length).toBeGreaterThanOrEqual(2);
     expect(PLANNER_TEMPLATE.startsWith('---\nclarity: planner\n---\n')).toBe(true);
+  });
+});
+
+describe('withCadence and withTime', () => {
+  test('switching cadence keeps the text and time and picks sensible defaults', () => {
+    const daily: RecurringItem = { text: 'Review', cadence: 'daily', time: '10:00' };
+    expect(withCadence(daily, 'weekly')).toEqual({ text: 'Review', cadence: 'weekly', time: '10:00', weekday: 1 });
+    expect(withCadence(daily, 'monthly')).toEqual({ text: 'Review', cadence: 'monthly', time: '10:00', dayOfMonth: 1 });
+    const monthly: RecurringItem = { text: 'Pay', cadence: 'monthly', dayOfMonth: 15 };
+    expect(withCadence(monthly, 'daily')).toEqual({ text: 'Pay', cadence: 'daily' });
+    expect(withCadence({ text: 'A', cadence: 'weekly', weekday: 6 }, 'weekly').weekday).toBe(6);
+  });
+
+  test('withTime sets, replaces and removes the time; a bad time removes it', () => {
+    const item: RecurringItem = { text: 'A', cadence: 'daily' };
+    expect(withTime(item, '08:30')).toEqual({ text: 'A', cadence: 'daily', time: '08:30' });
+    expect(withTime({ ...item, time: '09:00' }, '')).toEqual(item);
+    expect(withTime({ ...item, time: '09:00' }, '25:00')).toEqual(item);
+  });
+
+  test('a changed item formats back to a valid planner line', () => {
+    const line = formatPlannerLine(withTime(withCadence({ text: 'Weekly review', cadence: 'daily' }, 'weekly'), '10:00'));
+    expect(line).toBe('- [weekly:Mon 10:00] Weekly review');
+    expect(parsePlannerLine(line)).toEqual({ text: 'Weekly review', cadence: 'weekly', weekday: 1, time: '10:00' });
+  });
+});
+
+describe('one-time items and the section name', () => {
+  test('a one-time item parses, formats and applies on its date only', () => {
+    const item = parsePlannerLine('- [once:2026-11-20 15:00] Call the dentist');
+    expect(item).toEqual({ text: 'Call the dentist', cadence: 'once', date: '2026-11-20', time: '15:00' });
+    expect(formatPlannerLine(item!)).toBe('- [once:2026-11-20 15:00] Call the dentist');
+    expect(appliesOn(item!, '2026-11-20')).toBe(true);
+    expect(appliesOn(item!, '2026-11-21')).toBe(false);
+    expect(appliesOn(item!, '2027-11-20')).toBe(false);
+    expect(cadenceLabel(item!)).toBe('once on 2026-11-20');
+  });
+
+  test('a one-time item needs a real date', () => {
+    expect(parsePlannerLine('- [once:2026-13-40] x')).toBeNull();
+    expect(parsePlannerLine('- [once] x')).toBeNull();
+    expect(parsePlanner('## Reminder & Recurring Tasks\n- [once:soon] x\n').problems[0].reason).toContain('not a date');
+  });
+
+  test('withCadence moves to and from one time', () => {
+    const daily: RecurringItem = { text: 'A', cadence: 'daily', time: '09:00' };
+    expect(withCadence(daily, 'once', '2026-11-14')).toEqual({ text: 'A', cadence: 'once', time: '09:00', date: '2026-11-14' });
+    const once: RecurringItem = { text: 'A', cadence: 'once', date: '2026-11-20' };
+    expect(withCadence(once, 'once', '2026-11-14').date).toBe('2026-11-20');
+    expect(withCadence(once, 'weekly')).toEqual({ text: 'A', cadence: 'weekly', weekday: 1 });
+  });
+
+  test('one-time items show in the next 7 days and are seeded on their day', () => {
+    const items: RecurringItem[] = [{ text: 'Call the dentist', cadence: 'once', date: '2026-11-20', time: '15:00' }];
+    expect(upcomingAgenda(items, '2026-11-18', 7)).toEqual([{ date: '2026-11-20', items }]);
+    expect(itemsForDate(items, '2026-11-20')).toEqual(items);
+    expect(itemsForDate(items, '2026-11-19')).toEqual([]);
+  });
+
+  test('the planner reads both the new section name and the old one', () => {
+    const line = '- [daily 08:30] Process inbox\n';
+    expect(parsePlanner(`## Reminder & Recurring Tasks\n${line}`).planner.recurring).toHaveLength(1);
+    expect(parsePlanner(`## Recurring\n${line}`).planner.recurring).toHaveLength(1);
+    expect(recurringHeading(`## Recurring\n${line}`)).toBe('Recurring');
+    expect(recurringHeading(`## Reminder & Recurring Tasks\n${line}`)).toBe('Reminder & Recurring Tasks');
+    expect(recurringHeading('## Habits\n')).toBe('Reminder & Recurring Tasks');
+  });
+
+  test('the starter planner uses the new name', () => {
+    expect(PLANNER_TEMPLATE).toContain('## Reminder & Recurring Tasks');
+    expect(PLANNER_TEMPLATE).not.toContain('## Recurring');
   });
 });

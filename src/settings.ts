@@ -6,7 +6,7 @@ type PathKey = Exclude<keyof ClaritySettings, 'reminders' | 'openTodayOnStartup'
 
 const PATH_FIELDS: [PathKey, string, string][] = [
   ['dailyFolder', 'Daily notes folder', 'Point the core Daily notes plugin at the same folder so both agree.'],
-  ['plannerPath', 'Planner note', 'Recurring items and habits for new daily notes.'],
+  ['plannerPath', 'Planner note', 'Reminders, recurring tasks and habits for new daily notes.'],
   ['insightsFolder', 'Insights folder', ''],
   ['ideasFolder', 'Ideas folder', ''],
   ['referenceFolder', 'Reference folder', ''],

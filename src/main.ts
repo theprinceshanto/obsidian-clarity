@@ -12,6 +12,7 @@ import { registerAreaProjects } from './obsidian/area-projects';
 import { registerBacklinks } from './obsidian/backlinks';
 import { registerProjectResources } from './obsidian/project-resources';
 import { registerResearchCommands } from './obsidian/research';
+import { registerPlannerRows } from './obsidian/planner-rows';
 import { registerResearchStyle } from './obsidian/research-style';
 import { registerPropertiesPanel } from './obsidian/properties-panel';
 import { ReminderScheduler } from './obsidian/reminders';
@@ -37,6 +38,7 @@ export default class ClarityPlugin extends Plugin {
     registerAreaProjects(this);
     registerResearchCommands(this);
     registerResearchStyle(this);
+    registerPlannerRows(this);
 
     this.reminders = new ReminderScheduler(this.app, () => this.settings);
     this.app.workspace.onLayoutReady(() => {

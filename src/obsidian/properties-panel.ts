@@ -10,6 +10,7 @@ import { IDEA_FORMATS, REFERENCE_CATEGORIES } from '../core/cards';
 import { PRIORITIES, priorityOf, type Priority } from '../core/projects';
 import type ClarityPlugin from '../main';
 import { CompleteProjectModal } from './modals';
+import { addRecurringItem } from './planner-rows';
 import { addResearchEntry, toggleResearchFolds } from './research';
 import { filesOfType, propsOf, setProps, typeOf } from './vault-io';
 
@@ -120,20 +121,8 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
     return isInFolder(file.path, normalizePath(s.root)) ? 'note' : undefined;
   }
 
-  /** List items between a level-2 heading and the next heading, from the metadata cache. */
-  function itemsUnder(file: TFile, heading: string): { task: string | undefined }[] {
-    const cache = app.metadataCache.getFileCache(file);
-    const heads = cache?.headings ?? [];
-    const idx = heads.findIndex((h) => h.level === 2 && h.heading.trim().toLowerCase() === heading.toLowerCase());
-    if (idx < 0) return [];
-    const start = heads[idx].position.start.line;
-    const end = heads[idx + 1]?.position.start.line ?? Infinity;
-    return (cache?.listItems ?? []).filter((li) => li.position.start.line > start && li.position.start.line < end).map((li) => ({ task: li.task }));
-  }
-
   /** Everything derived from other notes, so the header refreshes when it changes. */
   function statsOf(file: TFile, type: string): unknown {
-    if (type === 'planner') return { r: itemsUnder(file, 'Recurring').length, h: itemsUnder(file, 'Habits').length };
     if (type === 'note') {
       const tpl = plugin.settings.templatesFolder;
       return [...filesOfType(app, 'project', tpl), ...filesOfType(app, 'area', tpl)].map((f) => f.path).sort();
@@ -184,9 +173,10 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
     }
     else if (type === 'daily') renderDaily(row);
     else if (type === 'planner') {
-      const st = statsOf(file, 'planner') as { r: number; h: number };
-      pill(row, 'Recurring', String(st.r), 'is-meta');
-      pill(row, 'Habits', String(st.h), 'is-meta');
+      const add = row.createEl('button', { cls: 'clarity-chip is-cta', attr: { title: 'Add a reminder or recurring task to the Planner' } });
+      setIcon(add.createSpan({ cls: 'clarity-chip-icon' }), 'plus');
+      add.createSpan({ text: 'Add item' });
+      add.addEventListener('click', () => addRecurringItem(view));
     } else if (type === 'area') {
       // Areas show their projects and resources in the note itself, so the header has no pills.
     } else if (type === 'note') renderBinding(row, file, p);
