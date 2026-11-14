@@ -1,5 +1,7 @@
 import { Notice, Platform, Plugin } from 'obsidian';
 import { DEFAULT_SETTINGS, type ClaritySettings } from './core/config';
+import { toDateKey } from './core/dates';
+import { exampleFiles } from './core/examples';
 import { scaffoldFiles } from './core/scaffold';
 import { registerCardPromotion } from './obsidian/card-promotion';
 import { registerCommands } from './obsidian/commands';
@@ -78,12 +80,23 @@ export default class ClarityPlugin extends Plugin {
   }
 
   /** Creates the planner, templates and bases that are missing. Returns how many files were created. */
-  async scaffold(): Promise<number> {
+  async scaffold(notify = true): Promise<number> {
     let created = 0;
     for (const f of scaffoldFiles(this.settings)) {
       if ((await createIfMissing(this.app, f.path, f.content)).created) created++;
     }
-    new Notice(created ? `Created ${created} Clarity file${created === 1 ? '' : 's'}.` : 'Clarity folders are already set up.');
+    if (notify) new Notice(created ? `Created ${created} Clarity file${created === 1 ? '' : 's'}.` : 'Clarity folders are already set up.');
+    return created;
+  }
+
+  /** Writes a small connected example set (areas, projects, cards, notes, daily notes). Never overwrites a file. */
+  async addExamples(): Promise<number> {
+    await this.scaffold(false);
+    let created = 0;
+    for (const f of exampleFiles(this.settings, toDateKey(new Date()))) {
+      if ((await createIfMissing(this.app, f.path, f.content)).created) created++;
+    }
+    new Notice(created ? `Added ${created} example note${created === 1 ? '' : 's'}. Delete them any time.` : 'The example notes are already there.');
     return created;
   }
 }

@@ -70,4 +70,10 @@ export function registerCommands(plugin: ClarityPlugin): void {
     },
   });
 
-  plugin.addCommand({ id: 'scaffold', name: 'Create Clarity folders', callback: () => void plugin.scaffold() });}
+  plugin.addCommand({ id: 'scaffold', name: 'Create Clarity folders', callback: () => void plugin.scaffold() });
+  plugin.addCommand({
+    id: 'add-examples',
+    name: 'Add example content',
+    callback: () => { plugin.addExamples().catch((e) => reportError('add example content', e)); },
+  });
+}

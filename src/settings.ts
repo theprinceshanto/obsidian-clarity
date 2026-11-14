@@ -32,6 +32,11 @@ export class ClaritySettingTab extends PluginSettingTab {
       .addButton((b) => b.setButtonText('Create folders').setCta().onClick(() => void this.plugin.scaffold()));
 
     new Setting(containerEl)
+      .setName('Add example content')
+      .setDesc('Adds a small connected set of areas, projects, cards and daily notes to explore. Nothing is overwritten, and you can delete them any time.')
+      .addButton((b) => b.setButtonText('Add examples').onClick(() => void this.plugin.addExamples()));
+
+    new Setting(containerEl)
       .setName('Clarity folder')
       .setDesc('Changing this also moves the folders below that sit inside it. Files already created are not moved.')
       .addText((t) =>

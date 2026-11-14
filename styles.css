@@ -814,3 +814,9 @@ h3.clarity-entry-head.is-today { color: var(--text-normal) !important; }
 }
 
 .clarity-root.clarity-modal .setting-item-control textarea { min-height: 96px; resize: vertical; }
+
+/* Phones: wider date field, finger-sized entry toggles, and room under the floating nav bar. */
+.is-mobile .clarity-props input.clarity-date-input { width: 132px; }
+.is-mobile .clarity-root.clarity-today { padding-bottom: 130px; }
+.is-mobile .clarity-entry-toggle { width: 22px; height: 22px; margin-right: 10px; top: -1px; }
+.is-mobile .clarity-entry-toggle::after { width: 5px; height: 5px; }

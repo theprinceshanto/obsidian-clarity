@@ -9,6 +9,28 @@ Clarity's workflow inside Obsidian, on desktop and mobile:
 
 Everything is plain Markdown with YAML properties. Notes stay readable and editable with the plugin turned off.
 
+## Screenshots
+
+**Desktop.** A project note with its interactive header (status, priority, area and deadline are menus and a date picker), dated research entries you can fold, and the Today view in the sidebar:
+
+![A project note beside the Today view](docs/screenshots/desktop-project.jpg)
+
+**Insights and ideas** keep their short text, connections and an auto-filled Backlinks list. **Areas** list their bound projects by priority:
+
+| Insight | Area |
+|---|---|
+| ![An insight note](docs/screenshots/desktop-insight.jpg) | ![An area note](docs/screenshots/desktop-area.jpg) |
+
+**Mobile.** The same plugin on a phone: the Today view and a project note.
+
+<p>
+  <img src="docs/screenshots/mobile-today.png" alt="The Today view on a phone" width="300">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/mobile-project.png" alt="A project note on a phone" width="300">
+</p>
+
+The accent colour follows your Obsidian accent colour (Settings, Appearance). The screenshots use the optional example content from **Clarity: Add example content**.
+
 ## Install
 
 **Manual:** copy `main.js`, `manifest.json` and `styles.css` into `<your vault>/.obsidian/plugins/clarity/`, then enable **Clarity** in Settings → Community plugins.
@@ -22,8 +44,9 @@ Requires Obsidian 1.9 or later for the Bases views. The rest of the plugin works
 ## First run
 
 1. Run **Clarity: Create Clarity folders** from the command palette (or the button in Clarity's settings). It creates `Clarity/Planner.md`, templates in `Clarity/Templates` and three views in `Clarity/Views`. Existing files are never overwritten.
-2. Edit `Clarity/Planner.md` with your recurring items and habits.
-3. Run **Clarity: Open today** (or click the sun icon).
+2. Optional: run **Clarity: Add example content** (or the button in settings) for a small connected sample set: three areas, three projects, insights, ideas, a reference, notes and a week of daily notes. Nothing is overwritten.
+3. Edit `Clarity/Planner.md` with your recurring items and habits.
+4. Run **Clarity: Open today** (or click the sun icon).
 
 Optional: point the core **Daily notes** plugin at `Clarity/Daily` with date format `YYYY-MM-DD`, and the core **Templates** plugin at `Clarity/Templates`. Daily notes created by Obsidian are then seeded from the planner too.
 
@@ -76,6 +99,7 @@ Directions: `none`, `lateral`, `downstream`, `upstream`. Typing a link line by h
 | Complete project | Marks a project completed; asks for proof first |
 | Open planner | Opens the planner and reports lines it cannot read |
 | Create Clarity folders | Creates the planner, templates and views that are missing |
+| Add example content | Adds a small sample set of areas, projects, cards, notes and daily notes; never overwrites |
 
 ## Limits
 
