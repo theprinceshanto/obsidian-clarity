@@ -50,19 +50,19 @@ Every Clarity note has a `clarity` property: `daily`, `planner`, `insight`, `ide
 | Type | Properties | Sections |
 |---|---|---|
 | daily | `date`, `seeded` | Reminders (`- 08:30 text`), Tasks, Habits, Notes |
-| insight | `id`, `status`, `tags`, `created`, `updated` | Preview, Possible use, Links |
-| idea | `id`, `status`, `format`, `tags`, `created`, `updated` | Idea, Context, Source connections, Possible outputs |
-| reference | `id`, `category`, `tags`, `created`, `updated` | Content |
-| area | `id` | Purpose, Standards, Observations, Open questions, Resources |
-| project | `id`, `status`, `area`, `deadline` | Purpose, Proof, Next actions, Research notes, Links, Outputs |
+| insight | `id`, `status`, `created`, `updated` | Short explanation, Possible use, Connections, Backlinks |
+| idea | `id`, `status`, `format`, `created`, `updated` | Short description, Context, Possible output, Source connections, Backlinks |
+| reference | `id`, `category`, `created`, `updated` | Content |
+| area | `id` | Purpose, Standards, Observations, Open questions, Bound projects, Relevant resources |
+| project | `id`, `status`, `priority`, `area`, `deadline` | Purpose, Proof, Next actions, Research & ideas, Outputs, Relevant resources |
 
-A card link is one line in the Links (insight) or Source connections (idea) section:
+A card link is one line in the Connections (insight) or Source connections (idea) section:
 
 ```markdown
 - [[Target note]] · downstream · Gives the thread its opening hook
 ```
 
-Directions: `none`, `lateral`, `downstream`, `upstream`. Typing a link line by hand also marks the card linked.
+Directions: `none`, `lateral`, `downstream`, `upstream`. Typing a link line by hand marks the card linked. Backlinks, Bound projects and Relevant resources are filled in by the plugin.
 
 ## Commands
 
@@ -72,7 +72,6 @@ Directions: `none`, `lateral`, `downstream`, `upstream`. Typing a link line by h
 | Add task to today | Adds a task to today's note |
 | Create insight card / idea card / reference card | Creates a card in its folder |
 | Create area / Create project | Creates an area or project note |
-| Link card | Adds a link line to an insight or idea and marks it linked |
 | Bind note to area or project | Sets the active note's `area` / `project` property |
 | Complete project | Marks a project completed; asks for proof first |
 | Open planner | Opens the planner and reports lines it cannot read |

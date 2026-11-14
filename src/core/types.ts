@@ -62,4 +62,13 @@ export const HEADINGS = {
   nextActions: 'Next actions',
   proof: 'Proof',
   purpose: 'Purpose',
+  research: 'Research & ideas',
+  explanation: 'Short explanation',
+  boundProjects: 'Bound projects',
+  description: 'Short description',
+  possibleOutput: 'Possible output',
+  connections: 'Connections',
+  backlinks: 'Backlinks',
+  outputs: 'Outputs',
+  resources: 'Relevant resources',
 } as const;

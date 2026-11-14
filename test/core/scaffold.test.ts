@@ -29,9 +29,18 @@ describe('scaffoldFiles', () => {
     expect(byPath.get('Clarity/Views/Knowledge.base')).toContain('clarity == "insight"');
   });
 
-  test('area and project templates embed a base filtered to this note', () => {
-    expect(byPath.get('Clarity/Templates/Area.md')).toContain('area == this');
-    expect(byPath.get('Clarity/Templates/Project.md')).toContain('project == this');
+  test('the area template has bound projects, then relevant resources, last', () => {
+    const t = byPath.get('Clarity/Templates/Area.md') ?? '';
+    expect(t).toContain('```clarity-projects');
+    expect(t.indexOf('## Bound projects')).toBeLessThan(t.indexOf('## Relevant resources'));
+    expect(t).toContain('```clarity-resources');
+  });
+
+  test('the project template ends with the relevant resources block', () => {
+    const t = byPath.get('Clarity/Templates/Project.md') ?? '';
+    expect(t).toContain('## Research & ideas');
+    expect(t.indexOf('## Outputs')).toBeLessThan(t.indexOf('## Relevant resources'));
+    expect(t).toContain('```clarity-resources');
   });
 
   test('total count', () => {

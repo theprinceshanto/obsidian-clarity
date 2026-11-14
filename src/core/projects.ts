@@ -8,15 +8,36 @@ import { HEADINGS } from './types';
 export function newAreaNote(_name: string, id: string): NewNote {
   return {
     props: { clarity: 'area', id },
-    body: sectionsBody([[HEADINGS.purpose, ''], ['Standards', ''], ['Observations', ''], ['Open questions', ''], ['Resources', '']]),
+    body: sectionsBody([
+      [HEADINGS.purpose, ''], ['Standards', ''], ['Observations', ''], ['Open questions', ''],
+      [HEADINGS.boundProjects, PROJECTS_BLOCK_MD], [HEADINGS.resources, RESOURCES_BLOCK_MD],
+    ]),
   };
 }
 
-export function newProjectNote(input: { title: string; area?: string; deadline?: string }, id: string): NewNote {
+/** The block the plugin fills with bound notes, outgoing links and backlinks. */
+export const RESOURCES_BLOCK_MD = ['```clarity-resources', '```'].join('\n');
+
+/** The block the plugin fills with the projects bound to an area. */
+export const PROJECTS_BLOCK_MD = ['```clarity-projects', '```'].join('\n');
+
+export const PRIORITIES = ['high', 'medium', 'low'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
+/** A project's priority; anything missing or unrecognised counts as medium. */
+export function priorityOf(value: unknown): Priority {
+  return (PRIORITIES as readonly unknown[]).includes(value) ? (value as Priority) : 'medium';
+}
+
+/** 0 for high, 1 for medium, 2 for low: sort ascending to put the most important first. */
+export const priorityRank = (value: unknown): number => PRIORITIES.indexOf(priorityOf(value));
+
+export function newProjectNote(input: { title: string; area?: string; deadline?: string; priority?: Priority }, id: string): NewNote {
   return {
-    props: { clarity: 'project', id, status: 'active', area: input.area ? toWikiValue(input.area) : '', deadline: input.deadline ?? '' },
+    props: { clarity: 'project', id, status: 'active', priority: input.priority ?? 'medium', area: input.area ? toWikiValue(input.area) : '', deadline: input.deadline ?? '' },
     body: sectionsBody([
-      [HEADINGS.purpose, ''], [HEADINGS.proof, ''], [HEADINGS.nextActions, ''], ['Research notes', ''], [HEADINGS.links, ''], ['Outputs', ''],
+      [HEADINGS.purpose, ''], [HEADINGS.proof, ''], [HEADINGS.nextActions, ''], [HEADINGS.research, ''], [HEADINGS.outputs, ''],
+      [HEADINGS.resources, RESOURCES_BLOCK_MD],
     ]),
   };
 }

@@ -1,18 +1,17 @@
 // Dialogs for Clarity commands. Each one validates its input, writes through vault-io, and confirms with a notice.
 
-import { FuzzySuggestModal, Modal, Notice, Setting, TFile, type App } from 'obsidian';
+import { Modal, Notice, Setting, type App, type TFile } from 'obsidian';
 import {
-  IDEA_FORMATS, REFERENCE_CATEGORIES, cardLinks, formatLinkLine, linkSectionFor, makeId, newCardNote, statusAfterLinks,
+  IDEA_FORMATS, REFERENCE_CATEGORIES, makeId, newCardNote,
 } from '../core/cards';
 import type { ClaritySettings } from '../core/config';
 import { toDateKey } from '../core/dates';
 import { bindingUpdate } from '../core/links';
 import { yamlFrontmatter } from '../core/notes';
-import { newAreaNote, newProjectNote, projectProof, setProof } from '../core/projects';
-import { appendToSection } from '../core/sections';
-import { LINK_DIRECTIONS, type CardType, type LinkDirection } from '../core/types';
+import { PRIORITIES, newAreaNote, newProjectNote, priorityOf, projectProof, setProof, type Priority } from '../core/projects';
+import type { CardType } from '../core/types';
 import { addTaskToToday, reportError } from './daily-engine';
-import { createNote, editBody, filesOfType, propsOf, resolveLink, setProps, typeOf } from './vault-io';
+import { createNote, editBody, filesOfType, propsOf, resolveLink, setProps } from './vault-io';
 
 interface Ctx {
   app: App;
@@ -103,7 +102,7 @@ export class AddTaskModal extends FormModal {
 const CARD_FOLDER = (s: ClaritySettings, type: CardType): string =>
   type === 'insight' ? s.insightsFolder : type === 'idea' ? s.ideasFolder : s.referenceFolder;
 
-const FIRST_SECTION: Record<CardType, string> = { insight: 'Preview', idea: 'Idea', reference: 'Content' };
+const FIRST_SECTION: Record<CardType, string> = { insight: 'Short explanation', idea: 'Short description', reference: 'Content' };
 
 export class NewCardModal extends FormModal {
   private title = '';
@@ -130,7 +129,8 @@ export class NewCardModal extends FormModal {
         d.setValue(this.category).onChange((v) => (this.category = v));
       });
     }
-    new Setting(el).setName(FIRST_SECTION[this.type]).addTextArea((t) => t.onChange((v) => (this.body = v)));
+    // A reference is just a title and a category; its content is written in the note itself.
+    if (this.type !== 'reference') new Setting(el).setName(FIRST_SECTION[this.type]).addTextArea((t) => t.onChange((v) => (this.body = v)));
     if (this.type !== 'reference') el.createEl('p', { cls: 'setting-item-description', text: 'New insights and ideas start raw. Linking one marks it linked.' });
   }
 
@@ -169,6 +169,7 @@ export class NewProjectModal extends FormModal {
   private title = '';
   private area = '';
   private deadline = '';
+  private priority: Priority = 'medium';
   constructor(ctx: Ctx) { super(ctx, 'Create project', 'Create project'); }
   protected build(el: HTMLElement): void {
     new Setting(el).setName('Title').addText((t) => {
@@ -180,6 +181,11 @@ export class NewProjectModal extends FormModal {
       filesOfType(this.ctx.app, 'area', this.ctx.settings.templatesFolder).sort(byName).forEach((f) => d.addOption(f.basename, f.basename));
       d.onChange((v) => (this.area = v));
     });
+    new Setting(el).setName('Priority').addDropdown((d) => {
+      PRIORITIES.forEach((v) => d.addOption(v, v[0].toUpperCase() + v.slice(1)));
+      d.setValue(this.priority);
+      d.onChange((v) => (this.priority = priorityOf(v)));
+    });
     new Setting(el).setName('Deadline').addText((t) => {
       t.inputEl.type = 'date';
       t.onChange((v) => (this.deadline = v));
@@ -188,134 +194,10 @@ export class NewProjectModal extends FormModal {
   protected async submit(): Promise<string | void> {
     const title = this.title.trim();
     if (!title) return 'Give the project a title.';
-    const n = newProjectNote({ title, area: this.area || undefined, deadline: this.deadline || undefined }, makeId(new Date(), Math.random));
+    const n = newProjectNote({ title, area: this.area || undefined, deadline: this.deadline || undefined, priority: this.priority }, makeId(new Date(), Math.random));
     const file = await createNote(this.ctx.app, this.ctx.settings.projectsFolder, title, yamlFrontmatter(n.props), n.body);
     await openFile(this.ctx.app, file);
     new Notice(`Created project "${file.basename}".`);
-  }
-}
-
-// ---------- Link card ----------
-
-class FilePicker extends FuzzySuggestModal<TFile> {
-  constructor(app: App, private readonly exclude: TFile | null, private readonly onPick: (f: TFile) => void) {
-    super(app);
-    this.setPlaceholder('Choose the note this card links to');
-  }
-  getItems(): TFile[] { return this.app.vault.getMarkdownFiles().filter((f) => f !== this.exclude); }
-  getItemText(f: TFile): string { return f.path.replace(/\.md$/, ''); }
-  onChooseItem(f: TFile): void { this.onPick(f); }
-}
-
-export class LinkCardModal extends FormModal {
-  private source: TFile | null;
-  private target: TFile | null = null;
-  private direction: LinkDirection = 'downstream';
-  private reason = '';
-  private targetLabel!: HTMLElement;
-  private previewEl!: HTMLElement;
-  private dirButtons = new Map<LinkDirection, HTMLButtonElement>();
-
-  constructor(ctx: Ctx, source?: TFile | null) {
-    super(ctx, 'Link card', 'Link card');
-    this.source = source ?? null;
-  }
-
-  private cards(): TFile[] {
-    const all = [...filesOfType(this.ctx.app, 'insight', this.ctx.settings.templatesFolder), ...filesOfType(this.ctx.app, 'idea', this.ctx.settings.templatesFolder)];
-    const raw = (f: TFile): number => (propsOf(this.ctx.app, f).status === 'linked' ? 1 : 0);
-    return all.sort((a, b) => raw(a) - raw(b) || byName(a, b));
-  }
-
-  protected build(el: HTMLElement): void {
-    const cards = this.cards();
-    if (!this.source || !cards.includes(this.source)) this.source = cards[0] ?? null;
-
-    new Setting(el).setName('Card').addDropdown((d) => {
-      cards.forEach((f) => d.addOption(f.path, `${f.basename} (${propsOf(this.ctx.app, f).status ?? 'raw'})`));
-      if (this.source) d.setValue(this.source.path);
-      d.onChange((v) => {
-        this.source = cards.find((f) => f.path === v) ?? null;
-        this.renderPreview();
-      });
-    });
-
-    const t = new Setting(el).setName('Links to');
-    this.targetLabel = t.controlEl.createSpan({ cls: 'clarity-target', text: 'Nothing chosen' });
-    t.addButton((b) => b.setButtonText('Choose note').onClick(() => {
-      new FilePicker(this.ctx.app, this.source, (f) => {
-        this.target = f;
-        this.targetLabel.setText(f.basename);
-        this.renderPreview();
-      }).open();
-    }));
-
-    const dir = new Setting(el).setName('Direction').setDesc('Downstream feeds the target. Upstream draws from it.');
-    const group = dir.controlEl.createDiv({ cls: 'clarity-dir' });
-    group.setAttr('role', 'radiogroup');
-    for (const d of LINK_DIRECTIONS) {
-      const b = group.createEl('button', { text: d[0].toUpperCase() + d.slice(1) });
-      b.setAttr('type', 'button');
-      b.addEventListener('click', () => {
-        this.direction = d;
-        this.renderDirection();
-        this.renderPreview();
-      });
-      this.dirButtons.set(d, b);
-    }
-    this.renderDirection();
-
-    new Setting(el).setName('Reason').addText((txt) => {
-      txt.setPlaceholder('Why do these belong together?').onChange((v) => {
-        this.reason = v;
-        this.renderPreview();
-      });
-    });
-
-    el.createDiv({ cls: 'setting-item-description', text: 'Line written to the card' });
-    this.previewEl = el.createDiv({ cls: 'clarity-preview-line' });
-    this.renderPreview();
-  }
-
-  private renderDirection(): void {
-    for (const [d, b] of this.dirButtons) {
-      b.toggleClass('is-active', d === this.direction);
-      b.setAttr('aria-checked', String(d === this.direction));
-      b.setAttr('role', 'radio');
-    }
-  }
-
-  private linkText(): string {
-    if (!this.target || !this.source) return 'Target';
-    return this.ctx.app.metadataCache.fileToLinktext(this.target, this.source.path, true);
-  }
-
-  private renderPreview(): void {
-    this.previewEl?.setText(formatLinkLine({ target: this.linkText(), direction: this.direction, reason: this.reason.trim() || 'reason' }));
-  }
-
-  protected async submit(): Promise<string | void> {
-    const { app } = this.ctx;
-    if (!this.source) return 'There are no insight or idea cards yet. Create one first.';
-    if (!this.target) return 'Choose the note this card links to.';
-    const reason = this.reason.trim();
-    if (!reason) return 'Add a reason so the link still makes sense later.';
-    const type = typeOf(app, this.source) as CardType;
-    const heading = linkSectionFor(type);
-    if (!heading) return 'Reference cards have no links section.';
-    const line = formatLinkLine({ target: this.linkText(), direction: this.direction, reason });
-    const before = propsOf(app, this.source).status as string | undefined;
-    let count = 0;
-    await editBody(app, this.source, (md) => {
-      const out = appendToSection(md, heading, [line]);
-      count = cardLinks(out, type).length;
-      return out;
-    });
-    const next = statusAfterLinks(type, before, count);
-    if (next && next !== before) await setProps(app, this.source, (fm) => { fm.status = next; });
-    new Notice(before !== 'linked' && next === 'linked'
-      ? `Linked "${this.source.basename}". Status changed from raw to linked.`
-      : `Added a link to "${this.source.basename}".`);
   }
 }
 

@@ -4,7 +4,7 @@ import { Notice, TFile, normalizePath } from 'obsidian';
 import type ClarityPlugin from '../main';
 import { readPlannerFull, reportError } from './daily-engine';
 import {
-  AddTaskModal, BindNoteModal, CompleteProjectModal, LinkCardModal, NewAreaModal, NewCardModal, NewProjectModal,
+  AddTaskModal, BindNoteModal, CompleteProjectModal, NewAreaModal, NewCardModal, NewProjectModal,
 } from './modals';
 import { typeOf } from './vault-io';
 
@@ -26,16 +26,6 @@ export function registerCommands(plugin: ClarityPlugin): void {
   plugin.addCommand({ id: 'new-reference', name: 'Create reference card', callback: () => new NewCardModal(ctx(), 'reference').open() });
   plugin.addCommand({ id: 'new-area', name: 'Create area', callback: () => new NewAreaModal(ctx()).open() });
   plugin.addCommand({ id: 'new-project', name: 'Create project', callback: () => new NewProjectModal(ctx()).open() });
-
-  plugin.addCommand({
-    id: 'link-card',
-    name: 'Link card',
-    callback: () => {
-      const f = active();
-      const t = f ? typeOf(app, f) : undefined;
-      new LinkCardModal(ctx(), t === 'insight' || t === 'idea' ? f : null).open();
-    },
-  });
 
   plugin.addCommand({
     id: 'bind-note',

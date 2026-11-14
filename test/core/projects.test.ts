@@ -1,16 +1,16 @@
 import { expect, test } from 'vitest';
-import { newAreaNote, newProjectNote, nextAction, projectProof, setProof } from '../../src/core/projects';
+import { newAreaNote, newProjectNote, nextAction, priorityOf, priorityRank, projectProof, setProof } from '../../src/core/projects';
 
 test('newAreaNote', () => {
   const n = newAreaNote('Writing', 'a1');
   expect(n.props).toEqual({ clarity: 'area', id: 'a1' });
-  expect(n.body).toBe('## Purpose\n\n## Standards\n\n## Observations\n\n## Open questions\n\n## Resources\n');
+  expect(n.body).toBe('## Purpose\n\n## Standards\n\n## Observations\n\n## Open questions\n\n## Bound projects\n```clarity-projects\n```\n\n## Relevant resources\n```clarity-resources\n```\n');
 });
 
 test('newProjectNote stores area as a wiki link', () => {
   const n = newProjectNote({ title: 'Newsletter relaunch', area: 'Writing', deadline: '2026-11-30' }, 'p1');
-  expect(n.props).toEqual({ clarity: 'project', id: 'p1', status: 'active', area: '[[Writing]]', deadline: '2026-11-30' });
-  expect(n.body).toBe('## Purpose\n\n## Proof\n\n## Next actions\n\n## Research notes\n\n## Links\n\n## Outputs\n');
+  expect(n.props).toEqual({ clarity: 'project', id: 'p1', status: 'active', priority: 'medium', area: '[[Writing]]', deadline: '2026-11-30' });
+  expect(n.body).toBe('## Purpose\n\n## Proof\n\n## Next actions\n\n## Research & ideas\n\n## Outputs\n\n## Relevant resources\n```clarity-resources\n```\n');
 });
 
 test('newProjectNote leaves area and deadline empty when not given', () => {
@@ -37,4 +37,16 @@ test('setProof replaces existing proof and keeps other sections', () => {
 
 test('setProof creates the section when missing', () => {
   expect(setProof('## Purpose\nx\n', 'done')).toBe('## Purpose\nx\n\n## Proof\ndone\n');
+});
+
+test('priorityOf falls back to medium and priorityRank orders high first', () => {
+  expect(priorityOf('high')).toBe('high');
+  expect(priorityOf(undefined)).toBe('medium');
+  expect(priorityOf('urgent')).toBe('medium');
+  expect(['low', 'high', 'medium'].sort((a, b) => priorityRank(a) - priorityRank(b))).toEqual(['high', 'medium', 'low']);
+});
+
+test('newProjectNote defaults priority to medium and keeps a chosen one', () => {
+  expect(newProjectNote({ title: 'X' }, 'p3').props.priority).toBe('medium');
+  expect(newProjectNote({ title: 'X', priority: 'high' }, 'p4').props.priority).toBe('high');
 });

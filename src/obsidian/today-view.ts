@@ -1,31 +1,35 @@
 // The Clarity Today view: today's reminders, tasks and habits, the week ahead, active projects and raw cards.
 
-import { ItemView, Platform, TFile, debounce, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Menu, Platform, TFile, debounce, setIcon, type WorkspaceLeaf } from 'obsidian';
 import type { ClaritySettings } from '../core/config';
 import { parseDaily } from '../core/daily';
 import { daysBetween, fromDateKey, shiftDateKey, toDateKey } from '../core/dates';
-import { nextAction } from '../core/projects';
+import { nextAction, priorityOf, priorityRank } from '../core/projects';
 import { minutesOf, nextReminderIndex } from '../core/reminders';
 import { upcomingAgenda } from '../core/recurrence';
 import { toggleCheckByText } from '../core/sections';
 import { habitStreak, weekRings } from '../core/streaks';
 import type { CheckItem, DailyState } from '../core/types';
 import { dailyPath, ensureDaily, readPlanner, reportError } from './daily-engine';
-import { editBody, filesOfType, propsOf } from './vault-io';
+import { editBody, filesOfType, propsOf, typeOf } from './vault-io';
 
 export const VIEW_TYPE_TODAY = 'clarity-today';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DUE_SOON_DAYS = 21;
+/** Raw cards listed in the Knowledge section before "and N more". */
+const RAW_SHOWN = 5;
 /** Days of daily notes read for streaks; longer streaks show as "60+". */
 const STREAK_WINDOW = 60;
 
 export interface TodayHost {
   settings: ClaritySettings;
-  openLinkCard(): void;
   openAddTask(): void;
+  openNew(kind: NewKind): void;
 }
+
+export type NewKind = 'project' | 'area' | 'insight' | 'idea' | 'reference';
 
 export class TodayView extends ItemView {
   private dateKey = toDateKey(new Date());
@@ -97,6 +101,22 @@ export class TodayView extends ItemView {
     // Date and week of habit rings
     const head = root.createDiv({ cls: 'clarity-date' });
     head.createEl('small', { text: 'Today' });
+    const add = head.createEl('button', { cls: 'clarity-new', attr: { 'aria-label': 'Create new' } });
+    setIcon(add.createSpan({ cls: 'clarity-new-icon' }), 'plus');
+    add.createSpan({ text: 'New' });
+    add.addEventListener('click', (e) => {
+      const m = new Menu();
+      const item = (title: string, icon: string, kind: NewKind): void => {
+        m.addItem((i) => i.setTitle(title).setIcon(icon).onClick(() => this.host.openNew(kind)));
+      };
+      item('Project', 'folder-kanban', 'project');
+      item('Area', 'compass', 'area');
+      m.addSeparator();
+      item('Insight', 'lightbulb', 'insight');
+      item('Idea', 'sparkles', 'idea');
+      item('Reference', 'bookmark', 'reference');
+      m.showAtMouseEvent(e);
+    });
     const h = head.createEl('h2');
     h.createSpan({ text: WEEKDAYS[d.getDay()] });
     h.createEl('em', { text: `${d.getDate()} ${MONTHS[d.getMonth()]}` });
@@ -146,13 +166,14 @@ export class TodayView extends ItemView {
     // Active projects
     const pj = this.section(root, 'Active projects');
     const projects = filesOfType(this.app, 'project', this.host.settings.templatesFolder).filter((f) => propsOf(this.app, f).status !== 'completed');
-    const withDeadline = projects.map((f) => ({ f, deadline: String(propsOf(this.app, f).deadline ?? '') }));
-    withDeadline.sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
+    const withDeadline = projects.map((f) => ({ f, deadline: String(propsOf(this.app, f).deadline ?? ''), priority: priorityOf(propsOf(this.app, f).priority) }));
+    withDeadline.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || (a.deadline || '9999').localeCompare(b.deadline || '9999'));
     if (!withDeadline.length) pj.createEl('p', { cls: 'clarity-hint', text: 'No active projects.' });
-    for (const { f, deadline } of withDeadline) {
+    for (const { f, deadline, priority } of withDeadline) {
       const next = nextAction(await this.app.vault.cachedRead(f));
       const rowEl = pj.createDiv({ cls: 'clarity-row' });
       const main = rowEl.createDiv({ cls: 'clarity-main' });
+      main.createSpan({ cls: `clarity-prio is-${priority}`, attr: { title: `${priority} priority`, 'aria-label': `${priority} priority` } });
       const link = main.createEl('a', { cls: 'clarity-link', text: f.basename, href: '#' });
       link.addEventListener('click', (e) => { e.preventDefault(); void this.app.workspace.getLeaf(false).openFile(f); });
       main.createSpan({ cls: 'clarity-sub', text: next ? `Next: ${next}` : 'No next action. Add one or complete the project.' });
@@ -165,16 +186,25 @@ export class TodayView extends ItemView {
       }
     }
 
-    // Knowledge
+    // Knowledge: the raw insights and ideas, oldest first, so the unconnected ones stay in view.
     const kn = this.section(root, 'Knowledge');
-    const raw = [...filesOfType(this.app, 'insight', this.host.settings.templatesFolder), ...filesOfType(this.app, 'idea', this.host.settings.templatesFolder)].filter((f) => propsOf(this.app, f).status !== 'linked');
+    const raw = [...filesOfType(this.app, 'insight', this.host.settings.templatesFolder), ...filesOfType(this.app, 'idea', this.host.settings.templatesFolder)]
+      .filter((f) => propsOf(this.app, f).status !== 'linked')
+      .sort((a, b) => String(propsOf(this.app, a).created ?? '').localeCompare(String(propsOf(this.app, b).created ?? '')) || a.basename.localeCompare(b.basename));
     if (raw.length) {
-      const nudge = kn.createDiv({ cls: 'clarity-nudge' });
-      const one = raw.length === 1;
-      nudge.createEl('p', { text: `${one ? '1 card is' : `${raw.length} cards are`} still raw. Link ${one ? 'it' : 'them'} to something so ${one ? 'it' : 'they'} can be used.` });
-      this.button(nudge, 'Link a card', true, () => this.host.openLinkCard());
+      const h = kn.querySelector('h3');
+      h?.createSpan({ cls: 'clarity-count', text: `${raw.length} raw` });
+      kn.createEl('p', { cls: 'clarity-hint', text: 'Connect these to something so they can be used.' });
+      for (const f of raw.slice(0, RAW_SHOWN)) {
+        const type = typeOf(this.app, f) ?? 'insight';
+        const row = kn.createDiv({ cls: `clarity-raw-row is-${type}` });
+        row.createSpan({ cls: 'clarity-raw-kind', text: type === 'idea' ? 'Idea' : 'Insight' });
+        const link = row.createEl('a', { cls: 'clarity-raw-title', text: f.basename, href: '#' });
+        link.addEventListener('click', (e) => { e.preventDefault(); void this.app.workspace.getLeaf(e.ctrlKey || e.metaKey ? 'tab' : false).openFile(f); });
+      }
+      if (raw.length > RAW_SHOWN) kn.createEl('p', { cls: 'clarity-hint', text: `and ${raw.length - RAW_SHOWN} more` });
     } else {
-      kn.createEl('p', { cls: 'clarity-hint', text: 'Every insight and idea is linked.' });
+      kn.createEl('p', { cls: 'clarity-hint', text: 'Every insight and idea is connected.' });
     }
 
     if (gen !== this.generation) return;

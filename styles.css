@@ -1,10 +1,30 @@
-/* Clarity plugin styles. Every rule is scoped under .clarity-root and uses Obsidian theme variables. */
+/* Clarity plugin styles. Every rule is scoped under .clarity-root. Colours and type follow the Clarity prototype; surfaces still come from the Obsidian theme. */
+
+/* The accent follows Obsidian's accent colour (Settings > Appearance). Semantic colours (priority, status, note types) stay fixed. */
+body {
+  --clarity-accent: var(--interactive-accent);
+  --clarity-fill: var(--interactive-accent);
+  --clarity-ink: var(--text-on-accent);
+  --clarity-tint: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+
+.clarity-root {
+  --clarity-serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --clarity-coral: #BF5545;
+  --clarity-coral-tint: #F7E2DD;
+  --clarity-track: var(--background-modifier-border);
+}
+
+.theme-dark .clarity-root {
+  --clarity-coral: #DE7E6E;
+  --clarity-coral-tint: #2A1512;
+}
 
 .clarity-root.clarity-today {
-  padding: var(--size-4-4) var(--size-4-4) var(--size-4-8);
+  padding: 18px 18px 32px;
   display: flex;
   flex-direction: column;
-  gap: var(--size-4-5);
+  gap: 22px;
 }
 
 .clarity-root .clarity-date small {
@@ -15,14 +35,17 @@
 
 .clarity-root .clarity-date h2 {
   margin: 0;
-  font-size: 1.9em;
+  font-size: 34px;
   font-weight: 300;
-  line-height: 1.05;
-  font-family: var(--font-text);
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  font-family: var(--clarity-serif);
 }
 
 .clarity-root .clarity-date h2 em {
   display: block;
+  font-style: italic;
+  font-weight: 300;
   color: var(--text-muted);
 }
 
@@ -53,7 +76,7 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: conic-gradient(var(--interactive-accent) calc(var(--clarity-p) * 1turn), var(--background-modifier-border) 0);
+  background: conic-gradient(var(--clarity-fill) calc(var(--clarity-p) * 1turn), var(--clarity-track) 0);
   display: grid;
   place-items: center;
 }
@@ -80,9 +103,11 @@
 }
 
 .clarity-root .clarity-sec h3 {
-  margin: 0 0 var(--size-4-2);
-  font-size: var(--h4-size);
-  font-weight: var(--font-normal);
+  margin: 0 0 8px;
+  font-family: var(--clarity-serif);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.3;
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -90,7 +115,8 @@
 }
 
 .clarity-root .clarity-count {
-  font-size: var(--font-ui-small);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-smaller);
   color: var(--text-muted);
 }
 
@@ -132,13 +158,44 @@
   font-variant-numeric: tabular-nums;
 }
 
-.clarity-root .clarity-row.is-next .clarity-time { color: var(--text-accent); }
+.clarity-root .clarity-row.is-next .clarity-time { color: var(--clarity-accent); }
 .clarity-root .clarity-row.is-next .clarity-main { font-weight: var(--font-medium); }
 .clarity-root .clarity-row.is-past { color: var(--text-faint); }
 
-.clarity-root .clarity-check {
+.clarity-root input.clarity-check {
   flex: none;
-  margin-top: 3px;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  border-radius: 5px;
+  border: 1.5px solid var(--background-modifier-border-hover);
+  background: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.clarity-root input.clarity-check:hover { border-color: var(--text-muted); }
+
+.clarity-root input.clarity-check:checked {
+  background: var(--clarity-fill);
+  border-color: var(--clarity-fill);
+}
+
+.clarity-root input.clarity-check:checked::after {
+  content: "";
+  position: static;
+  inset: auto;
+  display: block;
+  width: 12px;
+  height: 12px;
+  background: var(--clarity-ink);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  transform: none;
+  border: 0;
 }
 
 .clarity-root .clarity-dots {
@@ -155,7 +212,7 @@
   display: block;
 }
 
-.clarity-root .clarity-dots i.is-on { background: var(--interactive-accent); }
+.clarity-root .clarity-dots i.is-on { background: var(--clarity-fill); }
 
 .clarity-root .clarity-streak {
   font-size: var(--font-ui-small);
@@ -186,8 +243,8 @@
 }
 
 .clarity-root .clarity-pill.is-due {
-  background: rgba(var(--color-red-rgb), 0.15);
-  color: var(--text-error);
+  background: var(--clarity-coral-tint);
+  color: var(--clarity-coral);
 }
 
 .clarity-root .clarity-link {
@@ -196,7 +253,7 @@
   text-decoration: none;
 }
 
-.clarity-root .clarity-link:hover { color: var(--text-accent); }
+.clarity-root .clarity-link:hover { color: var(--clarity-accent); }
 
 .clarity-root .clarity-nudge {
   display: flex;
@@ -204,9 +261,16 @@
   align-items: center;
   gap: 12px;
   padding: 12px;
-  border-radius: var(--radius-m);
-  background: var(--background-modifier-hover);
+  border-radius: 10px;
+  background: var(--clarity-tint);
 }
+
+.clarity-root button.mod-cta {
+  background: var(--clarity-fill);
+  color: var(--clarity-ink);
+}
+
+.clarity-root button.mod-cta:hover { filter: brightness(1.05); }
 
 .clarity-root .clarity-nudge p { margin: 0; flex: 1 1 180px; }
 
@@ -237,8 +301,8 @@
 }
 
 .clarity-root .clarity-dir button.is-active {
-  background: var(--interactive-accent);
-  color: var(--text-on-accent);
+  background: var(--clarity-fill);
+  color: var(--clarity-ink);
 }
 
 .clarity-root .clarity-target {
@@ -257,7 +321,496 @@
 }
 
 /* Phones: bigger touch targets */
-.is-mobile .clarity-root .clarity-check { width: 22px; height: 22px; }
+.is-mobile .clarity-root input.clarity-check { width: 22px; height: 22px; border-radius: 6px; }
 .is-mobile .clarity-root button { min-height: 44px; }
 .is-mobile .clarity-root .clarity-row { padding: 10px 0; }
 .is-mobile .clarity-root .clarity-dir { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Projects folder in the file explorer: active on top with a soft highlight, completed last and dimmed. */
+.clarity-project-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.clarity-project-active > .nav-file-title .nav-file-title-content {
+  position: relative;
+  margin-left: -12px;
+  padding-left: 12px;
+}
+
+.clarity-project-active > .nav-file-title .nav-file-title-content::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: #E8A268;
+}
+
+.clarity-project-completed > .nav-file-title { opacity: 0.55; }
+.clarity-project-completed > .nav-file-title:hover { opacity: 0.9; }
+
+/* Priority colours: high = coral, medium = amber, low = green. */
+.clarity-priority-high > .nav-file-title .nav-file-title-content::before { background: #E5604D; }
+.clarity-priority-medium > .nav-file-title .nav-file-title-content::before { background: #E8A268; }
+.clarity-priority-low > .nav-file-title .nav-file-title-content::before { background: #74B891; }
+
+.clarity-root .clarity-prio {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 7px;
+  vertical-align: middle;
+  background: #E8A268;
+}
+
+.clarity-root .clarity-prio.is-high { background: #E5604D; }
+.clarity-root .clarity-prio.is-low { background: #74B891; }
+
+/* Interactive properties header for Clarity notes. Replaces the native Properties block until "All properties" is clicked. */
+.clarity-has-panel:not(.clarity-show-native) .metadata-container { display: none !important; }
+
+.clarity-props {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 var(--size-4-5);
+  padding-bottom: var(--size-4-4);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.clarity-props .clarity-props-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.clarity-props .clarity-kicker {
+  font-size: var(--font-ui-smaller);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.clarity-props .clarity-props-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.clarity-props .clarity-props-actions .clarity-chip.is-cta { height: 24px; padding: 0 10px; }
+
+.clarity-props .clarity-props-toggle {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  height: auto;
+  padding: 0;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.clarity-props .clarity-props-toggle:hover { color: var(--text-muted); }
+
+.clarity-props .clarity-props-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.clarity-props .clarity-chip {
+  --chip-dot: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-family: var(--font-interface);
+  line-height: 1;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+.clarity-props button.clarity-chip { cursor: pointer; }
+.clarity-props .clarity-chip.is-action:hover { border-color: var(--background-modifier-border-hover); background: var(--background-modifier-hover); }
+
+.clarity-props .clarity-chip-label { color: var(--text-muted); }
+.clarity-props .clarity-chip-value { font-weight: var(--font-medium); }
+
+.clarity-props .clarity-chip.is-status::before,
+.clarity-props .clarity-chip.is-priority::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--chip-dot);
+  order: -1;
+}
+
+.clarity-props .is-active { --chip-dot: #E8A268; }
+.clarity-props .is-completed { --chip-dot: var(--text-faint); }
+.clarity-props .is-raw { --chip-dot: #E5604D; }
+.clarity-props .is-linked { --chip-dot: #74B891; }
+.clarity-props .is-priority.is-high { --chip-dot: #E5604D; }
+.clarity-props .is-priority.is-medium { --chip-dot: #E8A268; }
+.clarity-props .is-priority.is-low { --chip-dot: #74B891; }
+
+.clarity-props .clarity-chip-caret {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 4px solid var(--text-faint);
+}
+
+.clarity-props .clarity-chip.is-meta { background: transparent; border-color: transparent; }
+
+.clarity-props .clarity-chip.is-cta {
+  background: var(--clarity-accent);
+  border-color: var(--clarity-accent);
+  color: var(--clarity-ink);
+  font-weight: var(--font-medium);
+}
+
+.clarity-props .clarity-chip.is-cta:hover { filter: brightness(1.06); }
+.clarity-props .clarity-chip-icon { display: inline-flex; }
+.clarity-props .clarity-chip-icon svg { width: 14px; height: 14px; }
+
+.clarity-props input.clarity-date-input {
+  width: 98px;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0 !important;
+  height: auto;
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+}
+
+.clarity-props .clarity-date-input::-webkit-calendar-picker-indicator { display: none; }
+
+.clarity-props .clarity-chip-note { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.clarity-props .clarity-chip-note.is-due { color: #E5604D; }
+
+.menu-item.clarity-menu-dot .menu-item-title::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #E8A268;
+}
+
+.menu-item.clarity-menu-dot.is-high .menu-item-title::before { background: #E5604D; }
+.menu-item.clarity-menu-dot.is-low .menu-item-title::before { background: #74B891; }
+
+/* Project note: Relevant resources block. */
+.clarity-root.clarity-resources {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0;
+}
+
+.clarity-resources .clarity-res-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.clarity-resources .clarity-res-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.clarity-resources .clarity-res-chip:hover { border-color: var(--background-modifier-border-hover); color: var(--text-normal); }
+.clarity-resources .clarity-res-chip.is-active { background: color-mix(in srgb, var(--clarity-accent) 16%, transparent); border-color: color-mix(in srgb, var(--clarity-accent) 50%, transparent); color: var(--text-normal); }
+.clarity-resources .clarity-res-chip-n { color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.clarity-resources .clarity-res-chip.is-active .clarity-res-chip-n { color: var(--clarity-accent); }
+
+.clarity-resources .clarity-res-list { display: flex; flex-direction: column; gap: 1px; }
+
+.clarity-resources .clarity-res-row {
+  --kind: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  margin: 0 -6px;
+  border-radius: 6px;
+  color: var(--text-normal);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.clarity-resources .clarity-res-row:hover { background: var(--background-modifier-hover); text-decoration: none; }
+.clarity-resources .clarity-res-row.is-insight { --kind: #74B891; }
+.clarity-resources .clarity-res-row.is-idea { --kind: #E8A268; }
+.clarity-resources .clarity-res-row.is-reference { --kind: #6FA4D6; }
+.clarity-resources .clarity-res-row.is-project { --kind: #E5604D; }
+.clarity-resources .clarity-res-row.is-area { --kind: #8E92D6; }
+
+.clarity-resources .clarity-res-kind {
+  flex: none;
+  min-width: 62px;
+  padding: 0 7px;
+  text-align: center;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--kind);
+  background: color-mix(in srgb, var(--kind) 14%, transparent);
+}
+
+.clarity-resources .clarity-res-title { min-width: 0; font-size: var(--font-ui-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clarity-resources .clarity-res-row:hover .clarity-res-title { color: var(--text-accent); }
+
+.clarity-resources .clarity-res-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px dashed var(--background-modifier-border-hover);
+  border-radius: 12px;
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+}
+
+.clarity-resources .clarity-res-empty-icon { display: inline-flex; }
+.clarity-resources .clarity-res-empty-icon svg { width: 16px; height: 16px; }
+
+/* Dated research entries: compact date label with a relative badge. */
+.cm-line.clarity-entry-head,
+.cm-line.clarity-entry-head span.cm-header,
+h3.clarity-entry-head {
+  font-family: var(--font-interface) !important;
+  font-size: var(--font-ui-small) !important;
+  font-weight: var(--font-semibold) !important;
+  letter-spacing: 0.02em;
+  line-height: 1.4 !important;
+  color: var(--text-muted) !important;
+}
+
+.cm-line.clarity-entry-head { padding-top: 14px !important; }
+h3.clarity-entry-head { margin: 14px 0 2px; }
+
+.cm-line.clarity-entry-head.is-today,
+.cm-line.clarity-entry-head.is-today span.cm-header,
+h3.clarity-entry-head.is-today { color: var(--text-normal) !important; }
+
+.clarity-entry-badge {
+  margin-left: 10px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  color: var(--text-faint);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+  letter-spacing: 0;
+  line-height: 16px;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+  white-space: nowrap;
+}
+
+.cm-line.clarity-entry-head .cm-foldPlaceholder {
+  vertical-align: middle;
+  position: relative;
+  top: -3px;
+  line-height: 1;
+}
+
+.is-today .clarity-entry-badge,
+.clarity-entry-head.is-today .clarity-entry-badge {
+  background: color-mix(in srgb, var(--clarity-accent) 18%, transparent);
+  color: var(--clarity-accent);
+}
+
+/* Entry toggle: a round button inside the section, in place of the gutter arrow. */
+.cm-line.clarity-entry-head .cm-fold-indicator { display: none !important; }
+
+.clarity-entry-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin: 0 7px 0 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--background-modifier-border-hover);
+  color: var(--text-muted);
+  cursor: pointer;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+
+.clarity-entry-toggle::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  margin-top: -2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.12s;
+}
+
+.clarity-entry-toggle.is-folded::after { transform: rotate(-45deg); margin-top: 0; margin-left: -2px; }
+.clarity-entry-toggle:hover { border-color: var(--clarity-accent); color: var(--clarity-accent); background: color-mix(in srgb, var(--clarity-accent) 12%, transparent); }
+.clarity-entry-toggle.is-folded { background: var(--background-modifier-hover); }
+
+/* Keep Obsidian's code-block chrome (grey box, edit button) off the resources card so it behaves like a widget. */
+.cm-embed-block:has(.clarity-resources) {
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: default;
+}
+
+.cm-embed-block:has(.clarity-resources) .edit-block-button { display: none !important; }
+.cm-embed-block:has(.clarity-resources):hover { background: transparent !important; }
+
+/* Phones: keep pills pill-shaped. The generic 44px button height above would stretch them; chips get a
+   slightly larger but fixed height instead. */
+.is-mobile .clarity-root .clarity-res-chip,
+.is-mobile .clarity-props .clarity-chip,
+.is-mobile .clarity-props .clarity-props-toggle {
+  min-height: 0;
+  line-height: 1;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.is-mobile .clarity-root .clarity-res-chip { height: 30px; padding: 0 12px; }
+.is-mobile .clarity-props .clarity-chip { height: 32px; }
+.is-mobile .clarity-props .clarity-props-actions .clarity-chip.is-cta { height: 28px; }
+.is-mobile .clarity-props .clarity-props-toggle { height: auto; padding: 4px 0; }
+
+/* The date and badge on an entry heading are clickable: they fold and unfold the entry. */
+.cm-line.clarity-entry-head span.cm-header,
+.clarity-entry-badge { cursor: pointer; }
+
+.cm-line.clarity-entry-head:hover .clarity-entry-badge { color: var(--text-muted); }
+.cm-line.clarity-entry-head.is-today:hover .clarity-entry-badge { color: var(--clarity-accent); }
+
+/* Bound projects: the pill shows priority (or Done) instead of the note type. */
+.clarity-resources .clarity-res-row.is-prio-high { --kind: #E5604D; }
+.clarity-resources .clarity-res-row.is-prio-medium { --kind: #E8A268; }
+.clarity-resources .clarity-res-row.is-prio-low { --kind: #74B891; }
+.clarity-resources .clarity-res-row.is-done { --kind: var(--text-faint); }
+.clarity-resources .clarity-res-row.is-done .clarity-res-title { color: var(--text-muted); }
+
+/* Today view: one-click "New" menu for projects, areas and knowledge cards. */
+.clarity-root .clarity-date { position: relative; }
+
+.clarity-root .clarity-new {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  min-height: 0;
+  padding: 0 11px 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--clarity-accent) 50%, transparent);
+  background: color-mix(in srgb, var(--clarity-accent) 14%, transparent);
+  color: var(--clarity-accent);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-medium);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.clarity-root .clarity-new:hover { background: color-mix(in srgb, var(--clarity-accent) 24%, transparent); }
+.clarity-root .clarity-new-icon { display: inline-flex; }
+.clarity-root .clarity-new-icon svg { width: 14px; height: 14px; }
+.is-mobile .clarity-root .clarity-new { height: 32px; }
+
+/* Today view, Knowledge: raw insights and ideas waiting to be connected. */
+.clarity-today .clarity-raw-row {
+  --kind: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.clarity-today .clarity-raw-row.is-insight { --kind: #74B891; }
+.clarity-today .clarity-raw-row.is-idea { --kind: #E8A268; }
+
+.clarity-today .clarity-raw-kind {
+  flex: none;
+  min-width: 52px;
+  padding: 0 7px;
+  text-align: center;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--kind);
+  background: color-mix(in srgb, var(--kind) 14%, transparent);
+}
+
+.clarity-today .clarity-raw-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-normal);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clarity-today .clarity-raw-title:hover { color: var(--text-accent); }
+
+/* Dialogs: text fields and text areas sit under their label at full width; dropdowns and dates stay inline. */
+.clarity-root.clarity-modal .setting-item:has(.setting-item-control input[type="text"]),
+.clarity-root.clarity-modal .setting-item:has(.setting-item-control textarea) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.clarity-root.clarity-modal .setting-item:has(.setting-item-control input[type="text"]) .setting-item-control,
+.clarity-root.clarity-modal .setting-item:has(.setting-item-control textarea) .setting-item-control {
+  width: 100%;
+  justify-content: stretch;
+}
+
+.clarity-root.clarity-modal .setting-item-control input[type="text"],
+.clarity-root.clarity-modal .setting-item-control textarea {
+  width: 100%;
+}
+
+.clarity-root.clarity-modal .setting-item-control textarea { min-height: 96px; resize: vertical; }

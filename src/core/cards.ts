@@ -2,7 +2,7 @@
 
 import { parseWikiTarget } from './links';
 import { sectionsBody, type NewNote } from './notes';
-import { sectionLines } from './sections';
+import { findSection, sectionLines } from './sections';
 import { HEADINGS, LINK_DIRECTIONS, type CardLink, type CardStatus, type CardType, type LinkDirection } from './types';
 
 export const IDEA_FORMATS = ['newsletter', 'thread', 'video', 'post', 'none'] as const;
@@ -11,8 +11,22 @@ export const REFERENCE_CATEGORIES = ['framework', 'template', 'bookmark', 'check
 const SEP = ' · ';
 const LINK_LINE = /^\s*[-*+]\s+(\[\[[^\]]+\]\])(.*)$/;
 
-export const linkSectionFor = (type: CardType): string | null =>
-  type === 'insight' ? HEADINGS.links : type === 'idea' ? HEADINGS.sourceConnections : null;
+/** The block the plugin fills with notes that link to this card. */
+export const BACKLINKS_BLOCK_MD = ['```clarity-backlinks', '```'].join('\n');
+
+/** Insights keep their links under "Connections"; notes made before that rename used "Links". */
+const LEGACY_INSIGHT_LINKS = HEADINGS.links;
+
+/**
+ * The section a card's link lines live in. Pass the note's text so an older insight that only has a
+ * "Links" section keeps using it instead of growing a second one.
+ */
+export function linkSectionFor(type: CardType, md?: string): string | null {
+  if (type === 'idea') return HEADINGS.sourceConnections;
+  if (type !== 'insight') return null;
+  if (md !== undefined && !findSection(md, HEADINGS.connections) && findSection(md, LEGACY_INSIGHT_LINKS)) return LEGACY_INSIGHT_LINKS;
+  return HEADINGS.connections;
+}
 
 export const formatLinkLine = (l: CardLink): string => `- [[${l.target}]]${SEP}${l.direction}${SEP}${l.reason}`;
 
@@ -28,9 +42,9 @@ export function parseLinkLine(text: string): CardLink | null {
 }
 
 export function cardLinks(md: string, type: CardType): CardLink[] {
-  const heading = linkSectionFor(type);
-  if (!heading) return [];
-  return sectionLines(md, heading)
+  const headings = type === 'insight' ? [HEADINGS.connections, LEGACY_INSIGHT_LINKS] : type === 'idea' ? [HEADINGS.sourceConnections] : [];
+  return headings
+    .flatMap((h) => sectionLines(md, h))
     .map((l) => parseLinkLine(l.text))
     .filter((l): l is CardLink => l !== null);
 }
@@ -55,17 +69,17 @@ export function newCardNote(
   todayKey: string,
 ): NewNote {
   const base = { clarity: type, id };
-  const dates = { tags: [] as string[], created: todayKey, updated: todayKey };
+  const dates = { created: todayKey, updated: todayKey };
   if (type === 'insight') {
     return {
       props: { ...base, status: 'raw', ...dates },
-      body: sectionsBody([['Preview', input.body], ['Possible use', ''], [HEADINGS.links, '']]),
+      body: sectionsBody([[HEADINGS.explanation, input.body], ['Possible use', ''], [HEADINGS.connections, ''], [HEADINGS.backlinks, BACKLINKS_BLOCK_MD]]),
     };
   }
   if (type === 'idea') {
     return {
       props: { ...base, status: 'raw', format: input.format || 'none', ...dates },
-      body: sectionsBody([['Idea', input.body], ['Context', ''], [HEADINGS.sourceConnections, ''], ['Possible outputs', '']]),
+      body: sectionsBody([[HEADINGS.description, input.body], ['Context', ''], [HEADINGS.possibleOutput, ''], [HEADINGS.sourceConnections, ''], [HEADINGS.backlinks, BACKLINKS_BLOCK_MD]]),
     };
   }
   return {

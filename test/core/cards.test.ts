@@ -26,13 +26,15 @@ describe('link lines', () => {
 });
 
 test('linkSectionFor', () => {
-  expect(linkSectionFor('insight')).toBe('Links');
+  expect(linkSectionFor('insight')).toBe('Connections');
+  expect(linkSectionFor('insight', '## Preview\n\n## Links\n')).toBe('Links');
+  expect(linkSectionFor('insight', '## Short explanation\n\n## Connections\n\n## Links\n')).toBe('Connections');
   expect(linkSectionFor('idea')).toBe('Source connections');
   expect(linkSectionFor('reference')).toBeNull();
 });
 
 test('cardLinks reads only from the type section', () => {
-  const md = '## Preview\n- [[Not a link entry]]\n\n## Links\n- [[A]] · upstream · r\n';
+  const md = '## Short explanation\n- [[Not a link entry]]\n\n## Connections\n- [[A]] · upstream · r\n';
   expect(cardLinks(md, 'insight')).toEqual([{ target: 'A', direction: 'upstream', reason: 'r' }]);
   expect(cardLinks(md, 'idea')).toEqual([]);
   expect(cardLinks(md, 'reference')).toEqual([]);
@@ -54,15 +56,15 @@ test('makeId', () => {
 describe('newCardNote', () => {
   test('insight', () => {
     const n = newCardNote('insight', { title: 'T', body: 'Short preview.' }, 'id1', '2026-11-14');
-    expect(n.props).toEqual({ clarity: 'insight', id: 'id1', status: 'raw', tags: [], created: '2026-11-14', updated: '2026-11-14' });
-    expect(n.body).toBe('## Preview\nShort preview.\n\n## Possible use\n\n## Links\n');
+    expect(n.props).toEqual({ clarity: 'insight', id: 'id1', status: 'raw', created: '2026-11-14', updated: '2026-11-14' });
+    expect(n.body).toBe('## Short explanation\nShort preview.\n\n## Possible use\n\n## Connections\n\n## Backlinks\n```clarity-backlinks\n```\n');
   });
 
   test('idea defaults format to none', () => {
     const n = newCardNote('idea', { title: 'T', body: 'b' }, 'id2', '2026-11-14');
     expect(n.props.format).toBe('none');
     expect(n.props.status).toBe('raw');
-    expect(n.body).toBe('## Idea\nb\n\n## Context\n\n## Source connections\n\n## Possible outputs\n');
+    expect(n.body).toBe('## Short description\nb\n\n## Context\n\n## Possible output\n\n## Source connections\n\n## Backlinks\n```clarity-backlinks\n```\n');
   });
 
   test('reference uses category and has no status', () => {

@@ -9,9 +9,6 @@ import { PLANNER_TEMPLATE } from './recurrence';
 const ID = '{{date:YYYYMMDD-HHmm}}';
 const TODAY = '{{date:YYYY-MM-DD}}';
 
-const embeddedBase = (filter: string, name: string): string =>
-  ['```base', 'filters:', '  and:', `    - ${filter}`, 'views:', '  - type: table', `    name: ${name}`, '    order:', '      - file.name', '      - clarity', '      - status', '```', ''].join('\n');
-
 function templates(): Record<string, string> {
   const card = (type: 'insight' | 'idea' | 'reference'): string => {
     const n = newCardNote(type, { title: '', body: '' }, ID, TODAY);
@@ -24,12 +21,12 @@ function templates(): Record<string, string> {
     Insight: card('insight'),
     Idea: card('idea'),
     Reference: card('reference'),
-    Area: `${yamlFrontmatter(area.props)}${area.body}\n## Bound to this area\n${embeddedBase('area == this', 'Bound to this area')}`,
-    Project: `${yamlFrontmatter(project.props)}${project.body}\n## Bound notes\n${embeddedBase('project == this', 'Bound notes')}`,
+    Area: `${yamlFrontmatter(area.props)}${area.body}`,
+    Project: `${yamlFrontmatter(project.props)}${project.body}`,
   };
 }
 
-const PROJECT_COLUMNS = ['file.name', 'status', 'area', 'deadline'];
+const PROJECT_COLUMNS = ['file.name', 'status', 'priority', 'area', 'deadline'];
 const sortBy = (pairs: [string, 'ASC' | 'DESC'][]): string[] => ['    sort:', ...pairs.flatMap(([p, d]) => [`      - property: ${p}`, `        direction: ${d}`])];
 const order = (cols: string[]): string[] => ['    order:', ...cols.map((c) => `      - ${c}`)];
 const view = (name: string, cols: string[], sort: [string, 'ASC' | 'DESC'][], filter?: string): string[] => [

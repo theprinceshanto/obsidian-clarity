@@ -3,10 +3,17 @@ import { DEFAULT_SETTINGS, type ClaritySettings } from './core/config';
 import { scaffoldFiles } from './core/scaffold';
 import { registerCardPromotion } from './obsidian/card-promotion';
 import { registerCommands } from './obsidian/commands';
+import { registerProjectExplorer } from './obsidian/explorer';
 import { openToday, registerDailySeeding } from './obsidian/daily-engine';
-import { AddTaskModal, LinkCardModal } from './obsidian/modals';
+import { AddTaskModal, NewAreaModal, NewCardModal, NewProjectModal } from './obsidian/modals';
+import { registerAreaProjects } from './obsidian/area-projects';
+import { registerBacklinks } from './obsidian/backlinks';
+import { registerProjectResources } from './obsidian/project-resources';
+import { registerResearchCommands } from './obsidian/research';
+import { registerResearchStyle } from './obsidian/research-style';
+import { registerPropertiesPanel } from './obsidian/properties-panel';
 import { ReminderScheduler } from './obsidian/reminders';
-import { TodayView, VIEW_TYPE_TODAY, activateTodayView } from './obsidian/today-view';
+import { TodayView, VIEW_TYPE_TODAY, activateTodayView, type NewKind } from './obsidian/today-view';
 import { createIfMissing } from './obsidian/vault-io';
 import { ClaritySettingTab } from './settings';
 
@@ -21,6 +28,13 @@ export default class ClarityPlugin extends Plugin {
     registerCommands(this);
     registerDailySeeding(this);
     registerCardPromotion(this);
+    registerProjectExplorer(this, () => this.settings);
+    registerPropertiesPanel(this);
+    registerProjectResources(this);
+    registerBacklinks(this);
+    registerAreaProjects(this);
+    registerResearchCommands(this);
+    registerResearchStyle(this);
 
     this.reminders = new ReminderScheduler(this.app, () => this.settings);
     this.app.workspace.onLayoutReady(() => {
@@ -46,8 +60,11 @@ export default class ClarityPlugin extends Plugin {
     else this.reminders?.stop();
   }
 
-  openLinkCard(): void {
-    new LinkCardModal({ app: this.app, settings: this.settings }).open();
+  openNew(kind: NewKind): void {
+    const ctx = { app: this.app, settings: this.settings };
+    if (kind === 'project') new NewProjectModal(ctx).open();
+    else if (kind === 'area') new NewAreaModal(ctx).open();
+    else new NewCardModal(ctx, kind).open();
   }
 
   openAddTask(): void {
