@@ -1,0 +1,10 @@
+{
+  "id": "clarity",
+  "name": "Clarity",
+  "version": "0.1.0",
+  "minAppVersion": "1.9.0",
+  "description": "Daily notes from a planner, linked knowledge cards, areas and projects.",
+  "author": "theprinceshanto",
+  "authorUrl": "https://github.com/theprinceshanto",
+  "isDesktopOnly": false
+}

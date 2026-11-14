@@ -1,0 +1,26 @@
+{
+  "name": "obsidian-clarity",
+  "version": "0.1.0",
+  "description": "Clarity workflow for Obsidian: daily notes from a planner, linked knowledge cards, areas and projects.",
+  "author": "theprinceshanto",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/theprinceshanto/obsidian-clarity.git"
+  },
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.25.12",
+    "obsidian": "^1.14.4",
+    "typescript": "~5.9",
+    "vitest": "^3.2.7"
+  }
+}

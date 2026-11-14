@@ -1,0 +1,263 @@
+/* Clarity plugin styles. Every rule is scoped under .clarity-root and uses Obsidian theme variables. */
+
+.clarity-root.clarity-today {
+  padding: var(--size-4-4) var(--size-4-4) var(--size-4-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-5);
+}
+
+.clarity-root .clarity-date small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.clarity-root .clarity-date h2 {
+  margin: 0;
+  font-size: 1.9em;
+  font-weight: 300;
+  line-height: 1.05;
+  font-family: var(--font-text);
+}
+
+.clarity-root .clarity-date h2 em {
+  display: block;
+  color: var(--text-muted);
+}
+
+.clarity-root .clarity-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-top: var(--size-4-3);
+}
+
+.clarity-root .clarity-wd {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.clarity-root .clarity-wd.is-today {
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+.clarity-root .clarity-ring {
+  --clarity-p: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: conic-gradient(var(--interactive-accent) calc(var(--clarity-p) * 1turn), var(--background-modifier-border) 0);
+  display: grid;
+  place-items: center;
+}
+
+.clarity-root .clarity-ring::after {
+  content: attr(data-d);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--background-secondary);
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.workspace-leaf-content[data-type="clarity-today"] .clarity-ring::after,
+.is-mobile .clarity-root .clarity-ring::after {
+  background: var(--background-primary);
+}
+
+.clarity-root .clarity-wd.is-today .clarity-ring::after {
+  color: var(--text-normal);
+}
+
+.clarity-root .clarity-sec h3 {
+  margin: 0 0 var(--size-4-2);
+  font-size: var(--h4-size);
+  font-weight: var(--font-normal);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.clarity-root .clarity-count {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.clarity-root .clarity-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.clarity-root .clarity-sec h3 + .clarity-row {
+  border-top: 0;
+}
+
+.clarity-root .clarity-main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.clarity-root .clarity-main.is-done {
+  text-decoration: line-through;
+  color: var(--text-faint);
+}
+
+.clarity-root .clarity-sub {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.clarity-root .clarity-time {
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  min-width: 44px;
+  margin-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.clarity-root .clarity-row.is-next .clarity-time { color: var(--text-accent); }
+.clarity-root .clarity-row.is-next .clarity-main { font-weight: var(--font-medium); }
+.clarity-root .clarity-row.is-past { color: var(--text-faint); }
+
+.clarity-root .clarity-check {
+  flex: none;
+  margin-top: 3px;
+}
+
+.clarity-root .clarity-dots {
+  display: flex;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.clarity-root .clarity-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--background-modifier-border);
+  display: block;
+}
+
+.clarity-root .clarity-dots i.is-on { background: var(--interactive-accent); }
+
+.clarity-root .clarity-streak {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.clarity-root .clarity-agenda-day {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.clarity-root .clarity-sec h3 + .clarity-agenda-day { border-top: 0; }
+.clarity-root .clarity-agenda-day b { font-weight: var(--font-medium); }
+.clarity-root .clarity-agenda-day ul { margin: 0; padding: 0; list-style: none; }
+
+.clarity-root .clarity-pill {
+  font-size: var(--font-ui-smaller);
+  padding: 1px 8px;
+  border-radius: var(--radius-l);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.clarity-root .clarity-pill.is-due {
+  background: rgba(var(--color-red-rgb), 0.15);
+  color: var(--text-error);
+}
+
+.clarity-root .clarity-link {
+  font-weight: var(--font-medium);
+  color: var(--text-normal);
+  text-decoration: none;
+}
+
+.clarity-root .clarity-link:hover { color: var(--text-accent); }
+
+.clarity-root .clarity-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-m);
+  background: var(--background-modifier-hover);
+}
+
+.clarity-root .clarity-nudge p { margin: 0; flex: 1 1 180px; }
+
+.clarity-root .clarity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.clarity-root .clarity-hint {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  margin: 0;
+}
+
+/* Modals */
+.clarity-root.clarity-modal .clarity-error {
+  color: var(--text-error);
+  margin: 0 0 var(--size-4-2);
+}
+
+.clarity-root .clarity-dir {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.clarity-root .clarity-dir button.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.clarity-root .clarity-target {
+  margin-right: 8px;
+  color: var(--text-muted);
+}
+
+.clarity-root .clarity-preview-line {
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+  background: var(--background-secondary);
+  border-radius: var(--radius-s);
+  padding: 8px 10px;
+  margin-bottom: var(--size-4-3);
+  overflow-wrap: anywhere;
+}
+
+/* Phones: bigger touch targets */
+.is-mobile .clarity-root .clarity-check { width: 22px; height: 22px; }
+.is-mobile .clarity-root button { min-height: 44px; }
+.is-mobile .clarity-root .clarity-row { padding: 10px 0; }
+.is-mobile .clarity-root .clarity-dir { grid-template-columns: repeat(2, minmax(0, 1fr)); }
