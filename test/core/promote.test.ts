@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addAreaSections, promoteNote, setFrontmatterKeys } from '../../src/core/promote';
+import { addAreaSections, promoteNote, proofToStandards, setFrontmatterKeys } from '../../src/core/promote';
 import { newProjectNote } from '../../src/core/projects';
 import { yamlFrontmatter } from '../../src/core/notes';
 
@@ -28,8 +28,7 @@ describe('promoting a project to an area', () => {
     expect(md).toBe([
       '---', 'clarity: area', 'id: p1', 'parent: "[[Workshop]]"', 'promoted: 2026-11-30', '---',
       '## Purpose', 'A reading app.', '',
-      '## Standards', '',
-      '## Proof', '', '## Next actions', '',
+      '## Standards', '', '## Next actions', '',
       '## Research & ideas', '### 2026-11-30', '- Shipped beta', '',
       '## Outputs', '',
       '## Bound projects', '```clarity-projects', '```', '',
@@ -41,6 +40,23 @@ describe('promoting a project to an area', () => {
     const md = promoteNote(project, null, '2026-11-30');
     expect(md).not.toContain('parent:');
     expect(addAreaSections(md)).toBe(md);
+  });
+
+  test('written proof moves to the research log; Standards takes its place empty', () => {
+    const md = promoteNote(project.replace('## Proof\n', '## Proof\nBeta live on the store.\n'), 'Workshop', '2026-11-30');
+    expect(md).toContain('## Purpose\nA reading app.\n\n## Standards\n\n## Next actions\n');
+    expect(md).not.toContain('## Proof');
+    expect(md).toContain('### 2026-11-30\n- Shipped beta\n- Proof when promoted: Beta live on the store.\n');
+  });
+
+  test('several proof lines stay together under one bullet, in a new entry for another day', () => {
+    const md = proofToStandards(project.replace('## Proof\n', '## Proof\n- 1,000 users\n- Store rating 4.5\n'), '2026-12-01');
+    expect(md).toContain('### 2026-12-01\n- Proof when promoted:\n  - 1,000 users\n  - Store rating 4.5\n');
+  });
+
+  test('a note that already has Standards loses Proof (CRLF kept)', () => {
+    const crlf = '## Purpose\r\nX\r\n\r\n## Standards\r\n- Ship weekly\r\n\r\n## Proof\r\n\r\n## Next actions\r\n';
+    expect(proofToStandards(crlf, '2026-11-30')).toBe('## Purpose\r\nX\r\n\r\n## Standards\r\n- Ship weekly\r\n\r\n## Next actions\r\n');
   });
 
   test('a bare note gains the sections in order', () => {

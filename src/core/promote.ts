@@ -1,8 +1,9 @@
 // Promoting a project to an area: a project that keeps growing becomes an ongoing area, nested inside the area it
-// belonged to. Its own sections and history stay; it gains Standards and Bound projects. Pure text logic.
+// belonged to. Its own sections and history stay; Proof becomes Standards and it gains Bound projects. Pure text logic.
 
 import { yamlFrontmatter } from './notes';
-import { PROJECTS_BLOCK_MD } from './projects';
+import { PROJECTS_BLOCK_MD, projectProof } from './projects';
+import { addToResearchEntry } from './research';
 import { findSection } from './sections';
 import { HEADINGS } from './types';
 
@@ -81,9 +82,28 @@ export function setFrontmatterKeys(md: string, changes: Record<string, string | 
   return `${open}${head}${close}${m ? md.slice(m[0].length) : md}`;
 }
 
+/**
+ * Proof turned into Standards. Proof says what shows a project is done; an area never finishes, so the section
+ * becomes Standards in the same place. Proof already written is done-criteria, not a rule, so it moves to the
+ * `date` entry of Research & ideas instead of into Standards. When Standards already exists, Proof is removed.
+ */
+export function proofToStandards(md: string, date: string): string {
+  const s = findSection(md, HEADINGS.proof);
+  if (!s) return md;
+  const eol = eolOf(md);
+  const text = projectProof(md).split('\n').filter((l) => l.trim() !== '');
+  const lines = md.split(eol);
+  if (findSection(md, 'Standards')) lines.splice(s.headingLine, s.end - s.headingLine);
+  else lines.splice(s.headingLine, s.end - s.headingLine, '## Standards', '');
+  let out = lines.join(eol);
+  if (text.length === 1) out = addToResearchEntry(out, date, [`- Proof when promoted: ${text[0].replace(/^\s*[-*+]\s+/, '')}`]);
+  else if (text.length > 1) out = addToResearchEntry(out, date, ['- Proof when promoted:', ...text.map((l) => `  ${l}`)]);
+  return out;
+}
+
 /** The project note as an area: type changed, project-only properties dropped, parent and promotion date set. */
 export function promoteNote(md: string, parent: string | null, today: string): string {
   const props: Record<string, string | null> = { clarity: 'area', parent: parent ? `[[${parent}]]` : null, promoted: today };
   for (const k of PROJECT_ONLY_PROPS) props[k] = null;
-  return addAreaSections(setFrontmatterKeys(md, props));
+  return addAreaSections(proofToStandards(setFrontmatterKeys(md, props), today));
 }

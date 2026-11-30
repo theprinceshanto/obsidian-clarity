@@ -544,7 +544,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'promote_project',
-    description: 'Promotes a project that has grown into something ongoing (a product, say) to an area inside the area it belonged to. The note moves to the Areas folder and keeps its purpose, research log, next actions, outputs and links; it gains Standards and Bound projects, and notes can be bound to it. Only when the user asks.',
+    description: 'Promotes a project that has grown into something ongoing (a product, say) to an area inside the area it belonged to. The note moves to the Areas folder and keeps its purpose, research log, next actions, outputs and links; its Proof becomes Standards (written proof moves to the research log), it gains Bound projects, and notes can be bound to it. Only when the user asks.',
     inputSchema: {
       type: 'object',
       properties: {
