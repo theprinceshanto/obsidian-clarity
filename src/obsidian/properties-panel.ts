@@ -11,6 +11,7 @@ import { PRIORITIES, priorityOf, type Priority } from '../core/projects';
 import type ClarityPlugin from '../main';
 import { CompleteProjectModal } from './modals';
 import { addRecurringItem } from './planner-rows';
+import { actionFiles, addAction, linkedActions, removeAction } from './note-actions';
 import { SLOTS, linkedSlots, unlinkNote } from './note-projects';
 import { SLOT_HEADING, addNoteLink } from '../core/project-links';
 import { reportError } from './daily-engine';
@@ -18,7 +19,7 @@ import { addResearchEntry, toggleResearchFolds } from './research';
 import { editBody, filesOfType, propsOf, setProps, typeOf } from './vault-io';
 
 const PANEL = 'clarity-props';
-const KICKER: Record<string, string> = { project: 'Project', area: 'Area', insight: 'Insight', idea: 'Idea', reference: 'Reference', daily: 'Daily note', planner: 'Planner', note: 'Note' };
+const KICKER: Record<string, string> = { project: 'Project', area: 'Area', action: 'Action', insight: 'Insight', idea: 'Idea', reference: 'Reference', daily: 'Daily note', planner: 'Planner', note: 'Note' };
 const ANCHORS = '.metadata-container';
 const FALLBACK_ANCHORS = '.cm-contentContainer, .markdown-preview-section';
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -26,6 +27,8 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 export function registerPropertiesPanel(plugin: ClarityPlugin): void {
   const { app } = plugin;
   const ctx = (): { app: typeof app; settings: typeof plugin.settings } => ({ app, settings: plugin.settings });
+
+  let listCount = 0;
 
   const pill = (parent: HTMLElement, label: string, value: string, cls: string, onClick?: (e: MouseEvent) => void, tip?: string): HTMLElement => {
     const el = parent.createEl(onClick ? 'button' : 'span', { cls: `clarity-chip ${cls}${onClick ? ' is-action' : ''}` });
@@ -127,7 +130,7 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
   }
 
   function renderCard(panel: HTMLElement, file: TFile, type: string, p: Record<string, unknown>): void {
-    if (type !== 'reference') {
+    if (type === 'insight' || type === 'idea') {
       const status = p.status === 'linked' ? 'linked' : 'raw';
       pill(panel, 'Status', cap(status), `is-status is-${status}`, undefined, status === 'raw' ? 'Raw until it has a link' : 'Has at least one link');
     }
@@ -162,7 +165,8 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
       const tpl = plugin.settings.templatesFolder;
       const projects = filesOfType(app, 'project', tpl);
       const linked = projects.map((p) => `${p.path}:${linkedSlots(app, p, file).join()}`);
-      return [...filesOfType(app, 'area', tpl).map((f) => f.path), ...linked].sort();
+      const actions = linkedActions(app, plugin.settings, file).map((a) => a.path);
+      return [[...filesOfType(app, 'area', tpl).map((f) => f.path), ...linked].sort(), actionFiles(app, plugin.settings).map((a) => a.path), actions];
     }
     return null;
   }
@@ -231,6 +235,40 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
       const have = linkedSlots(app, target, file);
       pill(row, linked.length > 1 ? target.basename : 'Linked in', have.map((s) => (s === 'research' ? 'Research' : 'Outputs')).join(' + '), 'is-area is-linked',
         (e) => menuFor(e, (m) => slotItems(m, file, target)), `Where ${target.basename} links to this note`);
+    }
+
+    renderActions(row, file);
+  }
+
+  /** The Action field: type a name and press Enter to link the note in that action, followed by its actions. */
+  function renderActions(row: HTMLElement, file: TFile): void {
+    const have = linkedActions(app, plugin.settings, file);
+    const field = row.createEl('label', { cls: 'clarity-chip is-action is-action-field' });
+    field.createSpan({ cls: 'clarity-chip-label', text: 'Action' });
+    const listId = `clarity-actions-${++listCount}`;
+    const input = field.createEl('input', { type: 'text', cls: 'clarity-action-input', attr: { placeholder: 'Add…', list: listId, enterkeyhint: 'done', 'aria-label': 'Add an action: type a name and press Enter' } });
+    const list = field.createEl('datalist', { attr: { id: listId } });
+    for (const a of actionFiles(app, plugin.settings)) if (!have.includes(a)) list.createEl('option', { attr: { value: a.basename } });
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { input.value = ''; input.blur(); return; }
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) return;
+      input.value = '';
+      addAction(app, plugin.settings, name, file)
+        .then((a) => new Notice(`Linked "${file.basename}" in the action ${a.basename}.`))
+        .catch((err) => reportError(`add the action ${name}`, err));
+    });
+
+    for (const a of have) {
+      pill(row, '', a.basename, 'is-area is-linked-action', (e) => menuFor(e, (m) => {
+        m.addItem((i) => i.setTitle(`Open ${a.basename}`).setIcon('arrow-up-right').onClick(() => void app.workspace.getLeaf(false).openFile(a)));
+        m.addItem((i) => i.setTitle('Remove from this note').setIcon('x').onClick(() => {
+          removeAction(app, a, file).catch((err) => reportError(`update the links in ${a.path}`, err));
+        }));
+      }));
     }
   }
 

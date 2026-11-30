@@ -12,9 +12,11 @@ const EMPTY_BULLET = /^\s*[-*+]\s*$/;
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** True when the section already links to `linktext` (with or without an alias or heading part). */
-export function slotHasLink(md: string, slot: ProjectSlot, linktext: string): boolean {
+export const slotHasLink = (md: string, slot: ProjectSlot, linktext: string): boolean => sectionHasLink(md, SLOT_HEADING[slot], linktext);
+
+export function sectionHasLink(md: string, heading: string, linktext: string): boolean {
   const re = new RegExp(`\\[\\[${escape(linktext)}(?:[#|][^\\]]*)?\\]\\]`, 'i');
-  return sectionLines(md, SLOT_HEADING[slot]).some((l) => re.test(l.text));
+  return sectionLines(md, heading).some((l) => re.test(l.text));
 }
 
 /**
@@ -42,12 +44,14 @@ const MD_LINK = /!?\[([^\]]*)\]\(<?([^)>#]*)(?:#[^)>]*)?>?\)/g;
 /** What is left of a line that held only a link: indentation, a list marker, a checkbox. */
 const NOTHING_LEFT = /^\s*(?:[-*+]|\d+[.)])?\s*(?:\[[ xX]\])?\s*$/;
 
+export const removeNoteLink = (md: string, slot: ProjectSlot, isNote: (target: string) => boolean): string => removeSectionLink(md, SLOT_HEADING[slot], isNote);
+
 /**
- * The project note without its links to one note in a section. `isNote` says whether a link target means that note.
+ * The note without its links to one note in a section. `isNote` says whether a link target means that note.
  * A line holding only the link is removed; a line with other text keeps it, with the link turned into plain words.
  */
-export function removeNoteLink(md: string, slot: ProjectSlot, isNote: (target: string) => boolean): string {
-  const section = findSection(md, SLOT_HEADING[slot]);
+export function removeSectionLink(md: string, heading: string, isNote: (target: string) => boolean): string {
+  const section = findSection(md, heading);
   if (!section) return md;
   const eol = md.includes('\r\n') ? '\r\n' : '\n';
   const lines = md.split(eol);

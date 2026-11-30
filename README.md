@@ -4,7 +4,7 @@ Clarity's workflow inside Obsidian, on desktop and mobile:
 
 - Daily notes seeded from a planner: recurring tasks, timed reminders and habits.
 - Insight, idea and reference cards. A card's links say where it leads and why; insights and ideas start **raw** and become **linked** once they have a link.
-- Areas and projects. A note belongs to an area through its own `area` property, set from the note header. A note belongs to a project when the project links to it under Research & ideas or Outputs: picking a project in the header asks which section (research links go in today's entry), unticking it takes the link out, and links typed in the project show up in the header. A note can be in several projects at once. The header appears on notes anywhere in the vault; a setting limits it to the Clarity folder.
+- Areas and projects. A note belongs to an area through its own `area` property, set from the note header. A note belongs to a project when the project links to it under Research & ideas or Outputs: picking a project in the header asks which section (research links go in today's entry), unticking it takes the link out, and links typed in the project show up in the header. A note can be in several projects at once. Type a name in the header's Action field and press Enter to link the note in that action; a new name creates a note in `Clarity/Knowledge/Actions`. The header appears on notes anywhere in the vault; a setting limits it to the Clarity folder.
 - A Today view with reminders, tasks, habit streaks, the next 7 days, active projects and raw cards.
 
 Everything is plain Markdown with YAML properties. Notes stay readable and editable with the plugin turned off.
@@ -77,6 +77,7 @@ Every Clarity note has a `clarity` property: `daily`, `planner`, `insight`, `ide
 | insight | `id`, `status`, `created`, `updated` | Short explanation, Possible use, Connections, Backlinks |
 | idea | `id`, `status`, `format`, `created`, `updated` | Short description, Context, Possible output, Source connections, Backlinks |
 | reference | `id`, `category`, `created`, `updated` | None (free-form) |
+| action | `id`, `created` | Linked notes |
 | area | `id` | Purpose, Standards, Observations, Open questions, Bound projects, Relevant resources |
 | project | `id`, `status`, `priority`, `area`, `deadline` | Purpose, Proof, Next actions, Research & ideas, Outputs, Relevant resources |
 

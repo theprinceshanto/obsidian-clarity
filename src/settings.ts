@@ -10,6 +10,7 @@ const PATH_FIELDS: [PathKey, string, string][] = [
   ['insightsFolder', 'Insights folder', ''],
   ['ideasFolder', 'Ideas folder', ''],
   ['referenceFolder', 'Reference folder', ''],
+  ['actionsFolder', 'Actions folder', 'Actions typed in a note header are created here.'],
   ['areasFolder', 'Areas folder', ''],
   ['projectsFolder', 'Projects folder', ''],
   ['templatesFolder', 'Templates folder', 'Point the core Templates plugin here to use the Clarity templates.'],

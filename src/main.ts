@@ -17,7 +17,7 @@ import { registerResearchStyle } from './obsidian/research-style';
 import { registerPropertiesPanel } from './obsidian/properties-panel';
 import { ReminderScheduler } from './obsidian/reminders';
 import { TodayView, VIEW_TYPE_TODAY, activateTodayView, type NewKind } from './obsidian/today-view';
-import { createIfMissing } from './obsidian/vault-io';
+import { createIfMissing, ensureFolder } from './obsidian/vault-io';
 import { ClaritySettingTab } from './settings';
 
 export default class ClarityPlugin extends Plugin {
@@ -87,6 +87,7 @@ export default class ClarityPlugin extends Plugin {
     for (const f of scaffoldFiles(this.settings)) {
       if ((await createIfMissing(this.app, f.path, f.content)).created) created++;
     }
+    await ensureFolder(this.app, this.settings.actionsFolder);
     if (notify) new Notice(created ? `Created ${created} Clarity file${created === 1 ? '' : 's'}.` : 'Clarity folders are already set up.');
     return created;
   }

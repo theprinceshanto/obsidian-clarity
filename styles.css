@@ -1012,3 +1012,20 @@ h3.clarity-entry-head.is-today { color: var(--text-normal) !important; }
 .clarity-props .clarity-chip { max-width: 100%; }
 .clarity-props .clarity-chip.is-area .clarity-chip-label,
 .clarity-props .clarity-chip.is-area .clarity-chip-value { max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The Action field in a note header: a quiet text box inside a pill. */
+.clarity-props .clarity-chip-label:empty { display: none; }
+.clarity-props .clarity-chip.is-action-field { cursor: text; }
+.clarity-props .clarity-chip input.clarity-action-input {
+  width: 9em;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: inherit;
+}
+.clarity-props .clarity-chip.is-action-field:focus-within { border-color: var(--interactive-accent); }
+.clarity-resources .clarity-res-row.is-action { --kind: var(--interactive-accent); }

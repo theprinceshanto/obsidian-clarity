@@ -51,7 +51,7 @@ export interface CardLink {
   reason: string;
 }
 
-export type ClarityType = 'daily' | 'planner' | CardType | 'area' | 'project';
+export type ClarityType = 'daily' | 'planner' | CardType | 'area' | 'project' | 'action';
 
 export const HEADINGS = {
   reminders: 'Reminders',
@@ -69,6 +69,7 @@ export const HEADINGS = {
   research: 'Research & ideas',
   explanation: 'Short explanation',
   boundProjects: 'Bound projects',
+  linkedNotes: 'Linked notes',
   description: 'Short description',
   possibleOutput: 'Possible output',
   connections: 'Connections',

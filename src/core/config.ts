@@ -7,6 +7,7 @@ export interface ClaritySettings {
   insightsFolder: string;
   ideasFolder: string;
   referenceFolder: string;
+  actionsFolder: string;
   areasFolder: string;
   projectsFolder: string;
   templatesFolder: string;
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: ClaritySettings = {
   insightsFolder: 'Clarity/Knowledge/Insights',
   ideasFolder: 'Clarity/Knowledge/Ideas',
   referenceFolder: 'Clarity/Knowledge/Reference',
+  actionsFolder: 'Clarity/Knowledge/Actions',
   areasFolder: 'Clarity/Areas',
   projectsFolder: 'Clarity/Projects',
   templatesFolder: 'Clarity/Templates',
@@ -44,6 +46,7 @@ export function withRoot(s: ClaritySettings, root: string): ClaritySettings {
     insightsFolder: move(s.insightsFolder),
     ideasFolder: move(s.ideasFolder),
     referenceFolder: move(s.referenceFolder),
+    actionsFolder: move(s.actionsFolder),
     areasFolder: move(s.areasFolder),
     projectsFolder: move(s.projectsFolder),
     templatesFolder: move(s.templatesFolder),

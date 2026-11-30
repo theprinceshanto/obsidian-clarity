@@ -20,6 +20,7 @@ const KIND: Record<string, { label: string; icon: string }> = {
   insight: { label: 'Insight', icon: 'lightbulb' },
   idea: { label: 'Idea', icon: 'sparkles' },
   reference: { label: 'Reference', icon: 'bookmark' },
+  action: { label: 'Action', icon: 'zap' },
   daily: { label: 'Daily', icon: 'calendar' },
   planner: { label: 'Planner', icon: 'repeat' },
 };
