@@ -46,6 +46,18 @@ export const typeOf = (app: App, file: TFile): ClarityType | undefined => propsO
 export const filesOfType = (app: App, type: ClarityType, templatesFolder: string): TFile[] =>
   app.vault.getMarkdownFiles().filter((f) => typeOf(app, f) === type && !isInFolder(f.path, normalizePath(templatesFolder)));
 
+/**
+ * Notes that work like a project: projects, and areas promoted from a project (which keep their research log,
+ * next actions and outputs). They get the research styling, the Research entry button and the Project pill.
+ */
+export const isWorkNote = (app: App, file: TFile): boolean => {
+  const t = typeOf(app, file);
+  return t === 'project' || (t === 'area' && !!propsOf(app, file).promoted);
+};
+
+export const workNotes = (app: App, templatesFolder: string): TFile[] =>
+  [...filesOfType(app, 'project', templatesFolder), ...filesOfType(app, 'area', templatesFolder).filter((f) => !!propsOf(app, f).promoted)];
+
 export function resolveLink(app: App, value: unknown, from: string): TFile | null {
   const target = parseWikiTarget(value);
   return target ? app.metadataCache.getFirstLinkpathDest(target, from) : null;

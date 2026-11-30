@@ -1053,3 +1053,11 @@ textarea.clarity-ai-hidden { width: 100%; min-width: 260px; font-family: var(--f
 
 /* Areas folder: areas inside other areas come after the top level, a step quieter. */
 .nav-file.clarity-area-nested .nav-file-title { color: var(--text-muted); }
+
+/* Areas folder: a line between the top-level areas and the ones inside them. */
+.nav-file.clarity-area-first-nested { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--background-modifier-border); }
+
+/* Today's tasks: a promoted area's next action names its area below it. */
+.clarity-root.clarity-today .clarity-area-task .clarity-main { display: flex; flex-direction: column; }
+.clarity-root.clarity-today .clarity-area-task .clarity-sub { font-size: var(--font-ui-smaller); color: var(--text-faint); text-decoration: none; }
+.clarity-root.clarity-today .clarity-area-task .clarity-sub:hover { color: var(--text-accent); }

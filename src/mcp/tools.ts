@@ -2,9 +2,11 @@
 // The tools Claude and Codex call. Each takes plain arguments and returns text for the model to read.
 
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
-import { frontmatter, frontmatterList, linkTargets } from '../core/access';
-import { PARENT_PROP, areaNames, areaValue, reachedThrough, wouldLoop } from '../core/areas';
+import { frontmatterList, linkTargets } from '../core/access';
+import { PARENT_PROP, areaNames, areaValue, ensureSubAreasSection, reachedThrough, toggleArea, wouldLoop } from '../core/areas';
+import { promoteNote, setFrontmatterKeys } from '../core/promote';
 import { addLinkedNote, newActionNote } from '../core/actions';
 import { IDEA_FORMATS, REFERENCE_CATEGORIES, formatLinkLine, linkSectionFor, makeId, newCardNote } from '../core/cards';
 import { addTask, buildDailyBody, parseDaily } from '../core/daily';
@@ -46,35 +48,68 @@ const str = (args: Args, key: string, required = true): string => {
 };
 const text = (description: string): Record<string, string> => ({ type: 'string', description });
 
+/** Works out a value once per call; dropped when the call writes a file. */
+function memo<T>(ctx: ToolContext, key: string, make: () => T): T {
+  if (!ctx.vault.memo.has(key)) ctx.vault.memo.set(key, make());
+  return ctx.vault.memo.get(key) as T;
+}
+
 // ---------- projects ----------
 
 function projects(ctx: ToolContext): string[] {
   const tpl = ctx.vault.settings.templatesFolder;
-  return ctx.vault.visibleNotes().filter((p) => !isInFolder(p, tpl) && frontmatter(ctx.vault.raw(p)).clarity === 'project');
+  return memo(ctx, 'projects', () => ctx.vault.visibleNotes().filter((p) => !isInFolder(p, tpl) && ctx.vault.fm(p).clarity === 'project'));
 }
 
 const nameOf = (rel: string): string => path.posix.basename(rel).replace(/\.md$/i, '');
 
+/** When the note is an area promoted from a project, the date it was promoted; otherwise null. */
+function promotedOn(ctx: ToolContext, rel: string): string | null {
+  const fm = ctx.vault.fm(rel);
+  return fm.clarity === 'area' && fm.promoted ? fm.promoted : null;
+}
+
+/** Areas promoted from a project. They keep a project's research log, next actions and outputs. */
+const promotedAreas = (ctx: ToolContext): string[] => areas(ctx).filter((p) => !!promotedOn(ctx, p));
+
+/** A project, or an area promoted from one, by exact name, path or a unique part of its name. */
 function findProject(ctx: ToolContext, name: string): string {
-  const all = projects(ctx);
+  const all = [...projects(ctx), ...promotedAreas(ctx)];
   const want = name.trim().replace(/^\[\[|\]\]$/g, '').replace(/\.md$/i, '').toLowerCase();
   const exact = all.filter((p) => nameOf(p).toLowerCase() === want || p.toLowerCase().replace(/\.md$/, '') === want);
   const partial = exact.length ? exact : all.filter((p) => nameOf(p).toLowerCase().includes(want));
   if (partial.length === 1) return partial[0];
-  const list = all.map((p) => `- ${nameOf(p)}`).join('\n') || '(none)';
-  throw new ToolError(`${partial.length ? 'Several projects match' : 'No project matches'} "${name}". Projects:\n${list}`);
+  // An area created as an area, asked for by its exact name, still has sections the work tools can use.
+  const area = !exact.length && !partial.length ? areas(ctx).find((p) => nameOf(p).toLowerCase() === want) : undefined;
+  if (area) return area;
+  const list = projects(ctx).map((p) => `- ${nameOf(p)}`).join('\n') || '(none)';
+  const promoted = promotedAreas(ctx).map((p) => `- ${nameOf(p)} (promoted to an area on ${promotedOn(ctx, p)})`);
+  throw new ToolError(`${partial.length ? 'Several projects match' : 'No project matches'} "${name}". Projects:\n${list}`
+    + (promoted.length ? `\nPromoted to areas, still worked like projects:\n${promoted.join('\n')}` : ''));
 }
 
+const promotedNote = (date: string): string =>
+  `Promoted from a project on ${date}. It keeps working like a project: log in its Research & ideas, keep its Next actions current, link outputs. It is now an area too: rules go in Standards, notes can be bound to it, and projects can sit inside it.`;
+
 function projectLine(ctx: ToolContext, rel: string): string {
-  const fm = frontmatter(ctx.vault.raw(rel));
-  const next = nextAction(ctx.vault.raw(rel));
+  const fm = ctx.vault.fm(rel);
+  const next = nextAction(ctx.vault.masked(rel));
   const bits = [fm.status || 'active', fm.priority && `${fm.priority} priority`, fm.deadline && `due ${fm.deadline}`].filter(Boolean).join(', ');
   return `- ${nameOf(rel)} (${bits})${next ? ` — next: ${next}` : ''}`;
 }
 
-/** Visible notes that link to `rel`. */
+/** Visible notes that link to `rel`, from an index of every visible note's links built once per call. */
 function backlinks(ctx: ToolContext, rel: string): string[] {
-  return ctx.vault.visibleNotes().filter((p) => p !== rel && linkTargets(ctx.vault.raw(p)).some((t) => ctx.vault.resolve(t) === rel));
+  const index = memo(ctx, 'backlinks', () => {
+    const into = new Map<string, string[]>();
+    for (const p of ctx.vault.visibleNotes()) {
+      for (const t of new Set(linkTargets(ctx.vault.raw(p)).map((x) => ctx.vault.resolve(x)))) {
+        if (t && t !== p) into.set(t, [...(into.get(t) ?? []), p]);
+      }
+    }
+    return into;
+  });
+  return index.get(rel) ?? [];
 }
 
 function noteText(ctx: ToolContext, rel: string): string {
@@ -89,11 +124,17 @@ function noteText(ctx: ToolContext, rel: string): string {
 }
 
 function projectText(ctx: ToolContext, rel: string): string {
-  return `# Project: ${nameOf(rel)}\n${noteText(ctx, rel)}`;
+  const isArea = ctx.vault.fm(rel).clarity === 'area';
+  const promoted = promotedOn(ctx, rel);
+  return `# ${isArea ? 'Area' : 'Project'}: ${nameOf(rel)}\n${promoted ? `${promotedNote(promoted)}\n` : ''}${noteText(ctx, rel)}`;
 }
 
 function editProject(ctx: ToolContext, name: string, fn: (md: string) => string, done: (rel: string) => string): string {
   const rel = findProject(ctx, name);
+  // An area made as an area keeps its thinking in Observations and Open questions, not in a project's log.
+  if (ctx.vault.fm(rel).clarity === 'area' && !promotedOn(ctx, rel)) {
+    throw new ToolError(`${nameOf(rel)} is an area, not a project. Use add_to_area for its observations and open questions, or work in one of its projects (create_project in this area for new work).`);
+  }
   const before = ctx.vault.raw(rel);
   const after = fn(before);
   if (after === before) return `Nothing to change in ${nameOf(rel)}.`;
@@ -104,9 +145,21 @@ function editProject(ctx: ToolContext, name: string, fn: (md: string) => string,
 /** What a .clarity file links a folder to: one project, or an area and with it all the area's projects. */
 interface FolderLink { file: string; kind: 'project' | 'area'; name: string }
 
+/**
+ * True for folders a .clarity file must never sit in or be read from: the home folder and any drive root, where it
+ * would link every folder below them, and the system's own folders.
+ */
+function isUnsafeFolder(dir: string): boolean {
+  const d = path.resolve(dir).toLowerCase();
+  const home = path.resolve(os.homedir()).toLowerCase();
+  const system = [process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramData, '/usr', '/etc', '/bin', '/System', '/Library']
+    .filter((x): x is string => !!x).map((x) => path.resolve(x).toLowerCase());
+  return d === home || path.parse(d).root === d || system.some((x) => d === x || d.startsWith(x + path.sep));
+}
+
 /** The link in a .clarity file in `folder` or the nearest folder above it. A bare name means a project. */
 function folderLink(folder: string): FolderLink | null {
-  for (let dir = path.resolve(folder); ; dir = path.dirname(dir)) {
+  for (let dir = path.resolve(folder); !isUnsafeFolder(dir); dir = path.dirname(dir)) {
     const file = path.join(dir, CLARITY_FILE);
     try {
       if (fs.statSync(file).isFile()) {
@@ -118,18 +171,23 @@ function folderLink(folder: string): FolderLink | null {
     } catch { /* keep looking */ }
     if (path.dirname(dir) === dir) return null;
   }
+  return null;
 }
 
-function writeFolderLink(ctx: ToolContext, folderArg: string, kind: 'project' | 'area', rel: string): string {
-  const folder = path.resolve(folderArg || ctx.cwd);
-  if (!fs.statSync(folder).isDirectory()) throw new ToolError(`${folder} is not a folder.`);
+function writeFolderLink(folderArg: string, kind: 'project' | 'area', rel: string): string {
+  if (!folderArg.trim() || !path.isAbsolute(folderArg)) throw new ToolError('Pass "folder": the full path of the folder to link (your working directory).');
+  const folder = path.resolve(folderArg);
+  let isDir = false;
+  try { isDir = fs.statSync(folder).isDirectory(); } catch { /* missing */ }
+  if (!isDir) throw new ToolError(`${folder} is not a folder.`);
+  if (isUnsafeFolder(folder)) throw new ToolError(`Won't link ${folder}: a .clarity file there would link every folder below it. Link the project's own folder.`);
   fs.writeFileSync(path.join(folder, CLARITY_FILE), `${kind}: ${nameOf(rel)}\n`, 'utf8');
   return folder;
 }
 
 function areas(ctx: ToolContext): string[] {
   const tpl = ctx.vault.settings.templatesFolder;
-  return ctx.vault.visibleNotes().filter((p) => !isInFolder(p, tpl) && frontmatter(ctx.vault.raw(p)).clarity === 'area');
+  return memo(ctx, 'areas', () => ctx.vault.visibleNotes().filter((p) => !isInFolder(p, tpl) && ctx.vault.fm(p).clarity === 'area'));
 }
 
 function findArea(ctx: ToolContext, name: string): string {
@@ -140,15 +198,29 @@ function findArea(ctx: ToolContext, name: string): string {
   return hit;
 }
 
-const isActive = (ctx: ToolContext, rel: string): boolean => frontmatter(ctx.vault.raw(rel)).status !== 'completed';
+/** Gives an area the Sub-areas section once an area sits inside it. */
+function addSubAreasSection(ctx: ToolContext, name: string): void {
+  const rel = findArea(ctx, name);
+  const md = ctx.vault.raw(rel);
+  const next = ensureSubAreasSection(md);
+  if (next !== md) ctx.vault.write(rel, next);
+}
 
-/** The area an area note sits inside, by its `parent` property, or null at the top. */
+const isActive = (ctx: ToolContext, rel: string): boolean => ctx.vault.fm(rel).status !== 'completed';
+
+/** The area an area note sits inside, by its `parent` property, or null at the top. Built once per call. */
 function parentArea(ctx: ToolContext, name: string): string | null {
-  const all = areas(ctx);
-  const own = all.find((p) => nameOf(p).toLowerCase() === name.toLowerCase());
-  const target = own ? parseWikiTarget(frontmatter(ctx.vault.raw(own))[PARENT_PROP]) : null;
-  const hit = target ? all.find((p) => p === ctx.vault.resolve(target)) : undefined;
-  return hit ? nameOf(hit) : null;
+  const parents = memo(ctx, 'parents', () => {
+    const all = areas(ctx);
+    const out = new Map<string, string | null>();
+    for (const a of all) {
+      const target = parseWikiTarget(ctx.vault.fm(a)[PARENT_PROP]);
+      const hit = target ? ctx.vault.resolve(target) : null;
+      out.set(nameOf(a).toLowerCase(), hit && all.includes(hit) ? nameOf(hit) : null);
+    }
+    return out;
+  });
+  return parents.get(name.toLowerCase()) ?? null;
 }
 
 /** The area names an item lists in its `area` property, as they resolve to area notes. */
@@ -168,7 +240,8 @@ function areaText(ctx: ToolContext, area: string, active: string[]): string {
     const through = reachedThrough(itemAreas(ctx, p), nameOf(area), (n) => parentArea(ctx, n));
     return `${projectLine(ctx, p)}${through && through !== nameOf(area) ? ` [via ${through}]` : ''}`;
   };
-  return [`# Area: ${nameOf(area)}`, `Path: ${area}`, ...(parent ? [`Inside: ${parent}`] : []), ...(subs.length ? [`Areas inside it: ${subs.join(', ')}`] : []),
+  const promoted = promotedOn(ctx, area);
+  return [`# Area: ${nameOf(area)}`, `Path: ${area}`, ...(promoted ? [promotedNote(promoted)] : []), ...(parent ? [`Inside: ${parent}`] : []), ...(subs.length ? [`Areas inside it: ${subs.join(', ')}`] : []),
     '', body, '', `Active projects in ${nameOf(area)}${subs.length ? ' and the areas inside it' : ''}:`,
     ...(active.length ? active.map(line) : ['(none)'])].join('\n');
 }
@@ -214,7 +287,11 @@ export const TOOLS: Tool[] = [
           'Areas:', ...areas(ctx).map((p) => `- ${nameOf(p)}`),
           '', 'Ask the user what this work belongs to, then call link_folder: with an area when the folder serves several projects (a product repository), with a project otherwise.'].join('\n');
       }
-      if (link.kind === 'project') return `Linked by ${link.file}\n\n${projectText(ctx, findProject(ctx, link.name))}`;
+      if (link.kind === 'project') {
+        const rel = findProject(ctx, link.name);
+        if (ctx.vault.fm(rel).clarity !== 'area') return `Linked by ${link.file}\n\n${projectText(ctx, rel)}`;
+        // The project was promoted to an area since the folder was linked: carry on as an area link.
+      }
 
       const area = findArea(ctx, link.name);
       const inArea = areaProjects(ctx, area);
@@ -227,7 +304,7 @@ export const TOOLS: Tool[] = [
       if (active.length === 1) return `Linked by ${link.file} to the area ${nameOf(area)}; its one active project:\n\n${projectText(ctx, active[0])}`;
       const next = active.length
         ? "Pick the project the user's request is about and call current_project again with it. If it is unclear, ask the user. If the work fits none of them, offer create_project in this area."
-        : 'This area has no active project. Ask the user whether to create one with create_project in this area.';
+        : "This area has no active project. Work that belongs to the area itself is logged in its own Research & ideas (add_research_entry with the area's name); for a new piece of work with an end, ask the user whether to create a project in this area.";
       return `Linked by ${link.file} to the area ${nameOf(area)}.\n\n${areaText(ctx, area, active)}\n\n${next}`;
     },
   },
@@ -239,15 +316,16 @@ export const TOOLS: Tool[] = [
       properties: {
         area: text('Area name. Use this or project.'),
         project: text('Project name. Use this or area.'),
-        folder: text('Folder to link. Defaults to the folder the client was started in.'),
+        folder: text('Full path of the folder to link: your working directory.'),
       },
+      required: ['folder'],
     },
     run: (args, ctx) => {
       const area = str(args, 'area', false);
       const project = str(args, 'project', false);
       if (!!area === !!project) throw new ToolError('Pass either area or project.');
       const rel = area ? findArea(ctx, area) : findProject(ctx, project);
-      const folder = writeFolderLink(ctx, str(args, 'folder', false), area ? 'area' : 'project', rel);
+      const folder = writeFolderLink(str(args, 'folder', false), area ? 'area' : 'project', rel);
       return `Linked ${folder} to the ${area ? 'area' : 'project'} ${nameOf(rel)}. Future sessions in this folder start with current_project.`;
     },
   },
@@ -264,8 +342,8 @@ export const TOOLS: Tool[] = [
         areas: { type: 'array', items: { type: 'string' }, description: 'Names of existing areas, when the project belongs to several. Optional.' },
         priority: { type: 'string', enum: [...PRIORITIES], description: 'Defaults to medium.' },
         deadline: text('YYYY-MM-DD. Optional.'),
-        link_folder: { type: 'boolean', description: "Also link the working folder to the new project (writes a .clarity file). A folder already linked to this project's area keeps that link. Only when the user agrees." },
-        folder: text('Folder to link. Defaults to the folder the client was started in.'),
+        link_folder: { type: 'boolean', description: "Also link a folder to the new project (writes a .clarity file); pass folder too. A folder already linked to this project's area keeps that link. Only when the user agrees." },
+        folder: text('With link_folder: full path of the folder to link, your working directory.'),
       },
       required: ['title'],
     },
@@ -291,11 +369,12 @@ export const TOOLS: Tool[] = [
       let linked = '';
       if (args.link_folder === true) {
         const folderArg = str(args, 'folder', false);
-        const existing = folderLink(folderArg || ctx.cwd);
+        if (!folderArg) throw new ToolError(`Created project ${nameOf(rel)} at ${rel}, but did not link a folder: pass "folder" with link_folder.`);
+        const existing = folderLink(folderArg);
         // A folder linked to the project's area already reaches the new project through it.
         const covering = existing?.kind === 'area' ? chosen.find((a) => reachedThrough([a], existing.name, (x) => parentArea(ctx, x))) : undefined;
         if (existing && covering) linked = ` ${existing.file} links the area ${existing.name}, which now includes it.`;
-        else linked = ` Linked ${writeFolderLink(ctx, folderArg, 'project', rel)} to it.`;
+        else linked = ` Linked ${writeFolderLink(folderArg, 'project', rel)} to it.`;
       }
       return `Created project ${nameOf(rel)} at ${rel}.${linked}`;
     },
@@ -384,6 +463,7 @@ export const TOOLS: Tool[] = [
       const standards = list(args.standards);
       if (standards.length) body = appendToSection(body, 'Standards', standards.map((x) => `- ${firstLine(x)}`));
       ctx.vault.write(rel, yamlFrontmatter(n.props) + body);
+      if (parent) addSubAreasSection(ctx, parent);
       return `Created area ${nameOf(rel)} at ${rel}${parent ? `, inside ${parent}` : ''}.`;
     },
   },
@@ -436,7 +516,8 @@ export const TOOLS: Tool[] = [
           if (seen.has(a)) continue;
           seen.add(a);
           const n = areaProjects(ctx, a).filter((p) => isActive(ctx, p)).length;
-          lines.push(`${'  '.repeat(depth)}- ${nameOf(a)} (${n} active project${n === 1 ? '' : 's'})`);
+          const promoted = promotedOn(ctx, a);
+          lines.push(`${'  '.repeat(depth)}- ${nameOf(a)} (${n} active project${n === 1 ? '' : 's'}${promoted ? `; promoted from a project on ${promoted}` : ''})`);
           walk(nameOf(a), depth + 1, seen);
         }
       };
@@ -455,18 +536,79 @@ export const TOOLS: Tool[] = [
       const parentArg = str(args, 'parent', false);
       const parent = parentArg ? nameOf(findArea(ctx, parentArg)) : '';
       if (parent && wouldLoop(nameOf(rel), parent, (n) => parentArea(ctx, n))) throw new ToolError(`${nameOf(rel)} can't go inside ${parent}: ${parent} is ${nameOf(rel)} or sits inside it.`);
-      const md = ctx.vault.raw(rel);
-      const eol = md.includes('\r\n') ? '\r\n' : '\n';
-      const fm = /^(\uFEFF?---\r?\n)([\s\S]*?\r?\n)?(---[ \t]*(?:\r?\n|$))/.exec(md);
-      const line = parent ? `${PARENT_PROP}: "[[${parent}]]"${eol}` : '';
-      let next: string;
-      if (!fm) next = parent ? `---${eol}${line}---${eol}${md}` : md;
-      else {
-        const props = (fm[2] ?? '').replace(new RegExp(`^${PARENT_PROP}:.*(\\r?\\n|$)`, 'm'), '');
-        next = fm[1] + props + line + fm[3] + md.slice(fm[0].length);
-      }
+      const next = setFrontmatterKeys(ctx.vault.raw(rel), { [PARENT_PROP]: parent ? `[[${parent}]]` : null });
       ctx.vault.write(rel, next);
+      if (parent) addSubAreasSection(ctx, parent);
       return parent ? `${nameOf(rel)} now sits inside ${parent}.` : `${nameOf(rel)} is now a top-level area.`;
+    },
+  },
+  {
+    name: 'promote_project',
+    description: 'Promotes a project that has grown into something ongoing (a product, say) to an area inside the area it belonged to. The note moves to the Areas folder and keeps its purpose, research log, next actions, outputs and links; it gains Standards and Bound projects, and notes can be bound to it. Only when the user asks.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: text('Project name.'),
+        parent: text("Area to put it inside. Defaults to the project's own area."),
+        top_level: { type: 'boolean', description: 'Make it a top-level area instead of nesting it.' },
+      },
+      required: ['project'],
+    },
+    run: (args, ctx) => {
+      const rel = findProject(ctx, str(args, 'project'));
+      if (ctx.vault.fm(rel).clarity !== 'project') throw new ToolError(`${nameOf(rel)} is already an area.`);
+      const parentArg = str(args, 'parent', false);
+      const parent = parentArg ? nameOf(findArea(ctx, parentArg)) : args.top_level === true ? null : (itemAreas(ctx, rel)[0] ?? null);
+      const dest = ctx.vault.newNotePath(`${ctx.vault.settings.areasFolder}/${nameOf(rel)}.md`);
+      ctx.vault.write(dest, promoteNote(ctx.vault.raw(rel), parent, ctx.today));
+      ctx.vault.remove(rel);
+      if (parent) addSubAreasSection(ctx, parent);
+      return `${nameOf(dest)} is now an area${parent ? ` inside ${parent}` : ''}, at ${dest}. Its purpose, research log and outputs are kept. `
+        + "It works as before: keep logging in its Research & ideas and keep its Next actions current (the first one shows in the user's Today tasks). Add rules it keeps to Standards (add_to_area), bind notes that belong to it (bind_note_to_area), and create projects in it for work with an end.";
+    },
+  },
+  {
+    name: 'add_to_area',
+    description: "Adds to one of an area's ongoing sections: Purpose, Standards (rules it keeps), Observations (patterns noticed) or Open questions. Each line of a list section becomes a bullet.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        area: text('Area name.'),
+        section: { type: 'string', enum: ['purpose', 'standards', 'observations', 'open_questions'] },
+        text: text('One or more lines.'),
+      },
+      required: ['area', 'section', 'text'],
+    },
+    run: (args, ctx) => {
+      const rel = findArea(ctx, str(args, 'area'));
+      const headings: Record<string, string> = { purpose: HEADINGS.purpose, standards: 'Standards', observations: 'Observations', open_questions: 'Open questions' };
+      const heading = headings[str(args, 'section')];
+      if (!heading) throw new ToolError('section must be purpose, standards, observations or open_questions.');
+      if (ctx.vault.fm(rel).promoted && (heading === 'Observations' || heading === 'Open questions')) {
+        throw new ToolError(`${nameOf(rel)} was promoted from a project: it logs observations and questions in its Research & ideas. Use add_research_entry.`);
+      }
+      const add = heading === HEADINGS.purpose ? str(args, 'text').trim().split(/\r?\n/) : bullets(str(args, 'text'));
+      ctx.vault.write(rel, appendToSection(ctx.vault.raw(rel), heading, add));
+      return `Added to ${heading} in ${nameOf(rel)}.`;
+    },
+  },
+  {
+    name: 'bind_note_to_area',
+    description: "Binds a note (or project) to an area, or unbinds it, through the note's own area property. A note can belong to several areas; bound notes show in the area's Relevant resources.",
+    inputSchema: {
+      type: 'object',
+      properties: { note: text('Path or name of the note.'), area: text('Area name.'), bound: { type: 'boolean', description: 'false unbinds. Defaults to true.' } },
+      required: ['note', 'area'],
+    },
+    run: (args, ctx) => {
+      const note = ctx.vault.findNote(str(args, 'note'));
+      const type = ctx.vault.fm(note).clarity;
+      if (type === 'area') throw new ToolError('An area sits inside another area through set_area_parent, not through binding.');
+      const area = nameOf(findArea(ctx, str(args, 'area')));
+      const on = args.bound !== false;
+      const value = toggleArea(frontmatterList(ctx.vault.raw(note), 'area'), area, on);
+      ctx.vault.write(note, setFrontmatterKeys(ctx.vault.raw(note), { area: value === '' && type !== 'project' ? null : value }));
+      return `${on ? 'Bound' : 'Unbound'} ${nameOf(note)} ${on ? 'to' : 'from'} ${area}.`;
     },
   },
   {
@@ -476,8 +618,14 @@ export const TOOLS: Tool[] = [
     annotations: { readOnlyHint: true },
     run: (args, ctx) => {
       const status = str(args, 'status', false) || 'active';
-      const list = projects(ctx).filter((p) => status === 'all' || (frontmatter(ctx.vault.raw(p)).status === 'completed') === (status === 'completed'));
-      return list.length ? list.map((p) => projectLine(ctx, p)).join('\n') : `No ${status === 'all' ? '' : `${status} `}projects.`;
+      const list = projects(ctx).filter((p) => status === 'all' || (ctx.vault.fm(p).status === 'completed') === (status === 'completed'));
+      const text = list.length ? list.map((p) => projectLine(ctx, p)).join('\n') : `No ${status === 'all' ? '' : `${status} `}projects.`;
+      const promoted = status === 'completed' ? [] : promotedAreas(ctx);
+      if (!promoted.length) return text;
+      return `${text}\n\nPromoted to areas, still worked like projects:\n${promoted.map((p) => {
+        const next = nextAction(ctx.vault.masked(p));
+        return `- ${nameOf(p)} (area since ${promotedOn(ctx, p)})${next ? ` — next: ${next}` : ''}`;
+      }).join('\n')}`;
     },
   },
   {
@@ -512,7 +660,7 @@ export const TOOLS: Tool[] = [
         const exact = open.filter((l) => l.c!.text.toLowerCase() === want);
         const hits = exact.length ? exact : open.filter((l) => l.c!.text.toLowerCase().includes(want));
         if (hits.length !== 1) {
-          throw new ToolError(`${hits.length ? 'Several' : 'No'} open next actions match "${want}". Open ones:\n${open.map((l) => `- ${l.c!.text}`).join('\n') || '(none)'}`);
+          throw new ToolError(`${hits.length ? 'Several' : 'No'} open next actions match "${want}". Open ones:\n${open.map((l) => `- ${ctx.vault.mask(l.c!.text)}`).join('\n') || '(none)'}`);
         }
         return toggleCheckLine(md, hits[0].line);
       }, (rel) => `Ticked off in ${nameOf(rel)}.`);
@@ -536,7 +684,7 @@ export const TOOLS: Tool[] = [
     run: (_args, ctx) => {
       const rel = `${ctx.vault.settings.dailyFolder}/${ctx.today}.md`;
       if (!ctx.vault.exists(rel) || ctx.vault.isHidden(rel)) return `No daily note for ${ctx.today} yet. It is created when the user opens Obsidian.`;
-      const day = parseDaily(ctx.vault.raw(rel), ctx.today);
+      const day = parseDaily(ctx.vault.masked(rel), ctx.today);
       const check = (c: { done: boolean; text: string }): string => `- [${c.done ? 'x' : ' '}] ${c.text}`;
       return [`Daily note ${rel}`, '', 'Reminders:', ...day.reminders.map((r) => `- ${r.time} ${r.text}`), '', 'Tasks:', ...day.tasks.map(check),
         '', 'Habits:', ...day.habits.map(check)].join('\n');
@@ -587,7 +735,7 @@ export const TOOLS: Tool[] = [
       const list = ctx.vault.visibleNotes().filter((p) => !folder || isInFolder(p, folder));
       if (!list.length) return 'No notes there.';
       const shown = list.slice(0, 500).map((p) => {
-        const type = frontmatter(ctx.vault.raw(p)).clarity;
+        const type = ctx.vault.fm(p).clarity;
         return `- ${p}${type ? ` (${type})` : ''}`;
       });
       return shown.join('\n') + (list.length > 500 ? `\n(${list.length - 500} more; pass a folder)` : '');
@@ -670,8 +818,9 @@ export const TOOLS: Tool[] = [
 
 export const SERVER_INSTRUCTIONS = [
   "Clarity is the user's Obsidian vault and the shared memory for their projects, used across Claude, Codex, models and sessions.",
-  'At the start of work, call current_project with your working directory to load the project: purpose, next actions and the research log of earlier sessions. A folder linked to an area (such as a product) has several projects: load the one the request is about, and ask when unsure.',
+  'When the working folder (or one above it) has a .clarity file, or the user mentions Clarity or a project, call current_project with the full path of your working directory to load the project: purpose, next actions and the research log of earlier sessions. A folder linked to an area (such as a product) has several projects: load the one the request is about, and ask when unsure. Elsewhere, leave Clarity alone; link a folder only when the user asks, always passing its full path.',
   'Keep it current as you go: log what you did, decided or left open with add_research_entry, add or tick off next actions, and link what you produce with link_output.',
+  'Areas hold what lasts: add to their Standards, Observations and Open questions with add_to_area, and bind notes that belong to an area with bind_note_to_area. An area promoted from a project keeps working like one: log observations and questions in its Research & ideas, keep its Next actions current, and add rules to its Standards.',
   'Some notes are hidden from you by the user; links to them read "hidden note". Do not try to guess or recreate them.',
 ].join(' ');
 

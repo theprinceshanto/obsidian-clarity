@@ -2,6 +2,7 @@
 // Desktop only: phones cannot run it.
 
 import { FileSystemAdapter, Platform, normalizePath } from 'obsidian';
+import { renameHiddenEntries } from '../core/access';
 import serverSource from 'virtual:mcp-server';
 import type ClarityPlugin from '../main';
 
@@ -17,6 +18,16 @@ export async function installServer(plugin: ClarityPlugin): Promise<void> {
   const file = `${pluginDir(plugin)}/${SERVER_FILE}`;
   const current = (await adapter.exists(file)) ? await adapter.read(file) : '';
   if (current !== serverSource) await adapter.write(file, serverSource);
+}
+
+/** Keeps the "Hidden from AI" list pointing at the same notes and folders when they are renamed or moved. */
+export function registerHiddenTracking(plugin: ClarityPlugin): void {
+  plugin.registerEvent(plugin.app.vault.on('rename', (file, oldPath) => {
+    const next = renameHiddenEntries(plugin.settings.aiHidden, oldPath, file.path);
+    if (!next) return;
+    plugin.settings.aiHidden = next;
+    plugin.saveSettings().catch((e) => console.error('Clarity: could not update the Hidden from AI list', e));
+  }));
 }
 
 /** The server's full path on disk, or null where the vault is not a plain folder (such as on a phone). */

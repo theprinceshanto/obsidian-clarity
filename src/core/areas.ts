@@ -3,6 +3,8 @@
 // compared without regard to letter case, the way Obsidian resolves links.
 
 import { parseWikiTarget, toWikiValue } from './links';
+import { findSection } from './sections';
+import { HEADINGS } from './types';
 
 export const PARENT_PROP = 'parent';
 
@@ -61,4 +63,25 @@ export function reachedThrough(itemAreas: string[], area: string, parentOf: (nam
   if (hasArea(itemAreas, area)) return area;
   for (const a of itemAreas) if (ancestors(a, parentOf).some((p) => key(p) === key(area))) return a;
   return null;
+}
+
+/** The block the plugin fills with the areas inside an area. */
+export const SUBAREAS_BLOCK_MD = ['```clarity-subareas', '```'].join('\n');
+
+/**
+ * The area note with a Sub-areas section, added when an area gets its first area inside it. It goes just above
+ * Bound projects (or at the end), and a note that has one is returned unchanged.
+ */
+export function ensureSubAreasSection(md: string): string {
+  if (findSection(md, HEADINGS.subAreas)) return md;
+  const eol = md.includes('\r\n') ? '\r\n' : '\n';
+  const block = [`## ${HEADINGS.subAreas}`, ...SUBAREAS_BLOCK_MD.split('\n'), ''];
+  const lines = md.split(eol);
+  const at = findSection(md, HEADINGS.boundProjects)?.headingLine;
+  if (at !== undefined) {
+    lines.splice(at, 0, ...block);
+    return lines.join(eol);
+  }
+  const base = md === '' || md.endsWith(eol) ? md : md + eol;
+  return `${base}${base === '' || base.endsWith(eol + eol) ? '' : eol}${block.join(eol)}`;
 }

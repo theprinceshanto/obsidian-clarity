@@ -8,7 +8,7 @@ import { registerCommands } from './obsidian/commands';
 import { registerProjectExplorer } from './obsidian/explorer';
 import { openToday, registerDailySeeding } from './obsidian/daily-engine';
 import { AddTaskModal, NewAreaModal, NewCardModal, NewProjectModal } from './obsidian/modals';
-import { installServer } from './obsidian/ai-access';
+import { installServer, registerHiddenTracking } from './obsidian/ai-access';
 import { registerAreaProjects } from './obsidian/area-projects';
 import { registerBacklinks } from './obsidian/backlinks';
 import { registerProjectResources } from './obsidian/project-resources';
@@ -40,6 +40,7 @@ export default class ClarityPlugin extends Plugin {
     registerResearchCommands(this);
     registerResearchStyle(this);
     registerPlannerRows(this);
+    registerHiddenTracking(this);
 
     this.reminders = new ReminderScheduler(this.app, () => this.settings);
     this.app.workspace.onLayoutReady(() => {

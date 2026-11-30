@@ -36,6 +36,22 @@ export const hiddenByList = (path: string, hidden: readonly string[]): boolean =
   });
 };
 
+/**
+ * The "Hidden from AI" list after a note or folder moved from `from` to `to`, or null when no entry is affected.
+ * Without this, renaming a hidden note would quietly make it visible again.
+ */
+export function renameHiddenEntries(hidden: readonly string[], from: string, to: string): string[] | null {
+  const f = stem(from);
+  let changed = false;
+  const out = hidden.map((h) => {
+    const e = stem(h);
+    if (e === f) { changed = true; return /\.md$/i.test(h) && !/\.md$/i.test(to) ? `${to}.md` : to; }
+    if (e.startsWith(`${f}/`)) { changed = true; return `${to.replace(/\/+$/, '')}${h.slice(from.replace(/\.md$/i, '').length)}`; }
+    return h;
+  });
+  return changed ? out : null;
+}
+
 export const isTruthyFlag = (v: unknown): boolean => v === true || /^(true|yes|1)$/i.test(String(v ?? '').trim());
 
 /** Top-level `key: value` pairs of a note's frontmatter, quotes removed. Enough for flags and Clarity properties. */

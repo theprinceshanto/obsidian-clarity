@@ -50,3 +50,10 @@ test('newProjectNote defaults priority to medium and keeps a chosen one', () => 
   expect(newProjectNote({ title: 'X' }, 'p3').props.priority).toBe('medium');
   expect(newProjectNote({ title: 'X', priority: 'high' }, 'p4').props.priority).toBe('high');
 });
+
+test('nextActionItem finds the first open action and its line', async () => {
+  const { nextActionItem } = await import('../../src/core/projects');
+  const md = '## Next actions\n- [x] Done\n- [ ] Ship it\n- [ ] Later\n';
+  expect(nextActionItem(md)).toEqual({ text: 'Ship it', done: false, line: 2 });
+  expect(nextActionItem('## Next actions\n- [x] Done\n')).toBeNull();
+});

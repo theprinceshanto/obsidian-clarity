@@ -4,7 +4,7 @@ import { MarkdownView, Notice, type App } from 'obsidian';
 import { toDateKey } from '../core/dates';
 import { pastEntries, planResearchEntry } from '../core/research';
 import type ClarityPlugin from '../main';
-import { typeOf } from './vault-io';
+import { isWorkNote } from './vault-io';
 
 interface FoldInfo { folds: { from: number; to: number }[]; lines: number }
 interface FoldableMode { getFoldInfo?: () => FoldInfo | null; applyFoldInfo?: (info: FoldInfo) => void }
@@ -51,7 +51,7 @@ export function toggleResearchFolds(view: MarkdownView): void {
 export function registerResearchCommands(plugin: ClarityPlugin): void {
   const projectView = (app: App): MarkdownView | null => {
     const v = app.workspace.getActiveViewOfType(MarkdownView);
-    return v?.file && typeOf(app, v.file) === 'project' ? v : null;
+    return v?.file && isWorkNote(app, v.file) ? v : null;
   };
   plugin.addCommand({
     id: 'add-research-entry',

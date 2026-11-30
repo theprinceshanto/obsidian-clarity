@@ -9,7 +9,7 @@ import { PRIORITIES, priorityOf, priorityRank } from '../core/projects';
 import { areaIndex } from './areas';
 import { propsOf, typeOf } from './vault-io';
 
-const ROW_CLASSES = ['clarity-project-active', 'clarity-project-completed', 'clarity-area-nested', ...PRIORITIES.map((p) => `clarity-priority-${p}`)];
+const ROW_CLASSES = ['clarity-project-active', 'clarity-project-completed', 'clarity-area-nested', 'clarity-area-first-nested', ...PRIORITIES.map((p) => `clarity-priority-${p}`)];
 const LIST_CLASS = 'clarity-project-list';
 
 type Group = 'active' | 'other' | 'completed';
@@ -55,9 +55,12 @@ export function registerProjectExplorer(plugin: Plugin, getSettings: () => Clari
         return { row, depth: isArea ? depthOf(file.basename) : 99, name: pathOf(row) };
       });
       meta.sort((a, b) => a.depth - b.depth || a.name.localeCompare(b.name));
+      const firstNested = meta.findIndex((m) => m.depth > 0);
       meta.forEach(({ row, depth }, i) => {
         row.removeClasses(ROW_CLASSES);
         if (depth > 0 && depth < 99) row.addClass('clarity-area-nested');
+        // A line between the top-level areas and the ones inside them (only when both are there).
+        if (i === firstNested && i > 0) row.addClass('clarity-area-first-nested');
         row.style.order = String(i);
       });
     }

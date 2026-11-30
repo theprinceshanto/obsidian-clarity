@@ -50,6 +50,15 @@ export function nextAction(md: string): string | null {
   return null;
 }
 
+/** The first open item in Next actions, with its line, so it can be ticked where it is written. */
+export function nextActionItem(md: string): { text: string; done: boolean; line: number } | null {
+  for (const { text, line } of sectionLines(md, HEADINGS.nextActions)) {
+    const c = parseCheckLine(text);
+    if (c && !c.done) return { ...c, line };
+  }
+  return null;
+}
+
 /** The Proof section as written: indentation and inner blank lines kept, outer blank lines dropped. */
 export function projectProof(md: string): string {
   const s = findSection(md, HEADINGS.proof);

@@ -11,7 +11,7 @@ import { isInFolder } from '../core/notes';
 import { IDEA_FORMATS, REFERENCE_CATEGORIES } from '../core/cards';
 import { PRIORITIES, priorityOf, type Priority } from '../core/projects';
 import type ClarityPlugin from '../main';
-import { CompleteProjectModal } from './modals';
+import { CompleteProjectModal, PromoteProjectModal } from './modals';
 import { addRecurringItem } from './planner-rows';
 import { areaIndex } from './areas';
 import { actionFiles, addAction, linkedActions, removeAction } from './note-actions';
@@ -19,7 +19,7 @@ import { SLOTS, linkedSlots, unlinkNote } from './note-projects';
 import { SLOT_HEADING, addNoteLink } from '../core/project-links';
 import { reportError } from './daily-engine';
 import { addResearchEntry, toggleResearchFolds } from './research';
-import { editBody, filesOfType, propsOf, setProps, typeOf } from './vault-io';
+import { editBody, isWorkNote, propsOf, setProps, typeOf, workNotes } from './vault-io';
 
 const PANEL = 'clarity-props';
 const KICKER: Record<string, string> = { project: 'Project', area: 'Area', action: 'Action', insight: 'Insight', idea: 'Idea', reference: 'Reference', daily: 'Daily note', planner: 'Planner', note: 'Note' };
@@ -68,6 +68,8 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
       m.addItem((i) => i.setTitle('Completed…').setChecked(status === 'completed').onClick(() => {
         if (status !== 'completed') new CompleteProjectModal(ctx(), file).open();
       }));
+      m.addSeparator();
+      m.addItem((i) => i.setTitle('Promote to area…').setIcon('compass').onClick(() => new PromoteProjectModal(ctx(), file).open()));
     }));
     pill(panel, 'Priority', cap(priority), `is-priority is-${priority}`, (e) => menuFor(e, (m) => {
       for (const v of PRIORITIES) choose(m, cap(v), priority, () => void setProps(app, file, (fm) => { fm.priority = v satisfies Priority; }), v);
@@ -202,7 +204,7 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
     if (type === 'project' || type === 'area') return tree;
     if (type === 'note') {
       const tpl = plugin.settings.templatesFolder;
-      const projects = filesOfType(app, 'project', tpl);
+      const projects = workNotes(app, tpl);
       const linked = projects.map((p) => `${p.path}:${linkedSlots(app, p, file).join()}`);
       const actions = linkedActions(app, plugin.settings, file).map((a) => a.path);
       return [tree, [...linked].sort(), actionFiles(app, plugin.settings).map((a) => a.path), actions];
@@ -239,7 +241,8 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
   function renderBinding(row: HTMLElement, file: TFile, p: Record<string, unknown>): void {
     const tpl = plugin.settings.templatesFolder;
     const byName = (a: TFile, b: TFile): number => a.basename.localeCompare(b.basename);
-    const projects = filesOfType(app, 'project', tpl).sort(byName);
+    // Areas promoted from a project keep their Research & ideas and Outputs, so notes can still be linked there.
+    const projects = workNotes(app, tpl).sort(byName);
     const linked = projects.filter((f) => linkedSlots(app, f, file).length);
 
     areaPill(row, file, p, false);
@@ -337,8 +340,10 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
     });
     renderAiSwitch(actions, all, file, p);
     const row = panel.createDiv({ cls: 'clarity-props-row' });
-    if (type === 'project') {
-      renderProject(row, file, p);
+    if (type === 'project' || (type === 'area' && isWorkNote(app, file))) {
+      // A promoted area keeps a project's working tools; only the project pills give way to its Inside pill.
+      if (type === 'project') renderProject(row, file, p);
+      else renderAreaParent(row, file, p);
       const add = row.createEl('button', { cls: 'clarity-chip is-cta', attr: { title: "Add today's entry to Research & ideas" } });
       setIcon(add.createSpan({ cls: 'clarity-chip-icon' }), 'plus');
       add.createSpan({ text: 'Research entry' });

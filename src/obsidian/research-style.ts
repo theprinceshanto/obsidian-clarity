@@ -8,7 +8,7 @@ import { editorInfoField, type App } from 'obsidian';
 import { toDateKey } from '../core/dates';
 import { relativeDay } from '../core/research';
 import type ClarityPlugin from '../main';
-import { typeOf } from './vault-io';
+import { isWorkNote } from './vault-io';
 
 const DATED_LINE = /^###\s+(\d{4}-\d{2}-\d{2})\b/;
 const DATED_TEXT = /^(\d{4}-\d{2}-\d{2})\b/;
@@ -71,7 +71,7 @@ class Badge extends WidgetType {
 
 const isProject = (app: App, path: string | undefined): boolean => {
   const f = path ? app.vault.getFileByPath(path) : null;
-  return !!f && typeOf(app, f) === 'project';
+  return !!f && isWorkNote(app, f);
 };
 
 export function registerResearchStyle(plugin: ClarityPlugin): void {

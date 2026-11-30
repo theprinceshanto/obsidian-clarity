@@ -16,7 +16,7 @@ Everything is plain Markdown with YAML properties. Notes stay readable and edita
 
 ![A project note beside the Today view](docs/screenshots/desktop-project.jpg)
 
-**Insights and ideas** keep their short text, connections and an auto-filled Backlinks list. **Areas** can sit inside other areas (the **Inside** pill in an area's header sets its `parent`), and a project or note can belong to several areas (tick more than one in the **Area** pill). An area lists the areas inside it, then its projects and those of every area below it, by priority, naming the sub-area a project comes through:
+**Insights and ideas** keep their short text, connections and an auto-filled Backlinks list. **Areas** can sit inside other areas (the **Inside** pill in an area's header sets its `parent`), and a project or note can belong to several areas (tick more than one in the **Area** pill). A project that grows into something ongoing (a product, say) can be **promoted to an area** from its Status pill or the *Promote project to area* command: it moves to the Areas folder inside its own area, keeps its purpose, research log, outputs and links, and gains Standards and Bound projects. It keeps working like a project (Research entry, research folding, notes linked from its sections), and its next action shows in Today's tasks. An area that has areas inside it gets a **Sub-areas** section listing them; its Bound projects show its own projects and those of every area below it, by priority, naming the sub-area a project comes through. In the file explorer, top-level areas come first, then a line, then the areas inside them:
 
 | Insight | Area |
 |---|---|
@@ -100,6 +100,7 @@ Directions: `none`, `lateral`, `downstream`, `upstream`. Typing a link line by h
 | Create area / Create project | Creates an area or project note |
 | Bind note to areas | Switches the active note's areas on or off |
 | Complete project | Marks a project completed; asks for proof first |
+| Promote project to area | Turns the active project into an area inside its own area |
 | Open planner | Opens the planner and reports lines it cannot read |
 | Create Clarity folders | Creates the planner, templates and views that are missing |
 | Add example content | Adds a small sample set of areas, projects, cards, notes and daily notes; never overwrites |
@@ -119,7 +120,7 @@ The plugin writes `mcp-server.js` next to itself on desktop. The server works on
 
 **Link a code folder.** Put a `.clarity` file in the folder, or ask the AI to link it. `area: <area name>` suits a product repository that serves several projects over time: each session loads the active project the request is about (asking when unsure), and new projects in that area are included without relinking. `project: <project name>` ties the folder to one project. Sessions call `current_project` first and log what they did under today's date in that project's Research & ideas.
 
-**Tools.** `current_project`, `link_folder`, `list_areas`, `set_area_parent`, `create_project`, `create_area`, `create_card` (insight, idea, reference), `create_action`, `create_daily_note`, `list_projects`, `get_project`, `add_research_entry`, `add_next_action`, `complete_next_action`, `link_output`, `get_today`, `add_task`, `search_notes`, `list_notes`, `read_note`, `write_note`, `replace_in_note`, `delete_note`.
+**Tools.** `current_project`, `link_folder`, `list_areas`, `set_area_parent`, `promote_project`, `add_to_area`, `bind_note_to_area`, `create_project`, `create_area`, `create_card` (insight, idea, reference), `create_action`, `create_daily_note`, `list_projects`, `get_project`, `add_research_entry`, `add_next_action`, `complete_next_action`, `link_output`, `get_today`, `add_task`, `search_notes`, `list_notes`, `read_note`, `write_note`, `replace_in_note`, `delete_note`.
 
 **Privacy.** Everything is readable and writable by default. To hide notes, list folders or notes under **Hidden from AI** in settings, or use the **Visible to AI / Hidden from AI** switch in a note's header (it sets `ai-hidden: true`). Hidden applies to the AI only; Obsidian shows those notes as usual. For the AI, a hidden note does not exist: it is left out of search, lists and backlinks, reading or writing it fails as if it were missing, and links to it read `[[hidden note]]`.
 

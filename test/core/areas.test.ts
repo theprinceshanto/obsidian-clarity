@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ancestors, areaNames, areaValue, descendants, reachedThrough, toggleArea, wouldLoop } from '../../src/core/areas';
+import { ancestors, ensureSubAreasSection, areaNames, areaValue, descendants, reachedThrough, toggleArea, wouldLoop } from '../../src/core/areas';
 import { frontmatterList } from '../../src/core/access';
 
 describe('several areas', () => {
@@ -58,5 +58,19 @@ describe('areas inside areas', () => {
     expect(reachedThrough(['Jonodut', 'Venture'], 'Venture', parentOf)).toBe('Venture');
     expect(reachedThrough(['Billing team'], 'Workshop', parentOf)).toBe('Billing team');
     expect(reachedThrough(['Venture'], 'Workshop', parentOf)).toBeNull();
+  });
+});
+
+describe('Sub-areas section', () => {
+  const area = '---\nclarity: area\n---\n## Purpose\nx\n\n## Bound projects\n```clarity-projects\n```\n';
+
+  test('goes just above Bound projects, once', () => {
+    const md = ensureSubAreasSection(area);
+    expect(md).toBe('---\nclarity: area\n---\n## Purpose\nx\n\n## Sub-areas\n```clarity-subareas\n```\n\n## Bound projects\n```clarity-projects\n```\n');
+    expect(ensureSubAreasSection(md)).toBe(md);
+  });
+
+  test('goes at the end when there is no Bound projects, keeping CRLF', () => {
+    expect(ensureSubAreasSection('## Purpose\r\nx\r\n')).toBe('## Purpose\r\nx\r\n\r\n## Sub-areas\r\n```clarity-subareas\r\n```\r\n');
   });
 });

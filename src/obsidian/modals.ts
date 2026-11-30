@@ -1,6 +1,6 @@
 // Dialogs for Clarity commands. Each one validates its input, writes through vault-io, and confirms with a notice.
 
-import { Modal, Notice, Setting, type App, type TFile } from 'obsidian';
+import { Modal, Notice, Setting, normalizePath, type App, type TFile } from 'obsidian';
 import {
   IDEA_FORMATS, REFERENCE_CATEGORIES, makeId, newCardNote,
 } from '../core/cards';
@@ -8,10 +8,11 @@ import type { ClaritySettings } from '../core/config';
 import { toDateKey } from '../core/dates';
 import { areaNames, hasArea, toggleArea } from '../core/areas';
 import { yamlFrontmatter } from '../core/notes';
+import { promoteNote } from '../core/promote';
 import { PRIORITIES, newAreaNote, newProjectNote, priorityOf, projectProof, setProof, type Priority } from '../core/projects';
 import type { CardType } from '../core/types';
 import { addTaskToToday, reportError } from './daily-engine';
-import { createNote, editBody, filesOfType, propsOf, setProps } from './vault-io';
+import { createNote, editBody, ensureFolder, filesOfType, propsOf, setProps } from './vault-io';
 
 interface Ctx {
   app: App;
@@ -231,6 +232,51 @@ export class BindNoteModal extends FormModal {
       names = areaNames(value);
     }, false);
     new Notice(names.length ? `Bound "${this.note.basename}" to ${names.join(', ')}.` : `Removed the areas from "${this.note.basename}".`);
+  }
+}
+
+// ---------- Promote project to area ----------
+
+/**
+ * Turns a project into an area: the note moves to the Areas folder (links follow it), becomes `clarity: area` inside
+ * the chosen area, drops its project-only properties and gains Standards, Observations, Open questions and Bound
+ * projects. Its Purpose, research log, outputs and links stay.
+ */
+export async function promoteProject(app: App, settings: ClaritySettings, file: TFile, parent: string | null): Promise<TFile> {
+  const dest = normalizePath(`${settings.areasFolder}/${file.basename}.md`);
+  if (app.vault.getAbstractFileByPath(dest)) throw new Error(`There is already a note at ${dest}.`);
+  // The same text change the AI's promote_project makes, so both promote a note identically.
+  await editBody(app, file, (md) => promoteNote(md, parent, toDateKey(new Date())));
+  await ensureFolder(app, settings.areasFolder);
+  await app.fileManager.renameFile(file, dest);
+  return file;
+}
+
+export class PromoteProjectModal extends FormModal {
+  private parent = '';
+  constructor(ctx: Ctx, private readonly project: TFile) { super(ctx, 'Promote project to area', 'Promote to area'); }
+
+  protected build(el: HTMLElement): void {
+    const { app } = this.ctx;
+    const own = areaNames(propsOf(app, this.project).area).map((n) => n.split('/').pop()!);
+    const areas = filesOfType(app, 'area', this.ctx.settings.templatesFolder).sort(byName).map((f) => f.basename);
+    this.parent = own.find((n) => areas.includes(n)) ?? '';
+    el.createEl('p', { text: `"${this.project.basename}" becomes an area. It moves to the Areas folder and keeps its purpose, research log, outputs and links. It gains Standards and Bound projects, keeps its project tools, and notes can be bound to it. Its next action shows in Today's tasks.` });
+    new Setting(el).setName('Inside').setDesc('The area it sits in. Defaults to the project\'s own area.').addDropdown((d) => {
+      d.addOption('', 'Nothing (top level)');
+      for (const n of [...own.filter((x) => areas.includes(x)), ...areas.filter((x) => !own.includes(x))]) d.addOption(n, n);
+      d.setValue(this.parent).onChange((v) => (this.parent = v));
+    });
+  }
+
+  protected async submit(): Promise<string | void> {
+    try {
+      const file = await promoteProject(this.ctx.app, this.ctx.settings, this.project, this.parent || null);
+      await openFile(this.ctx.app, file);
+      new Notice(`"${file.basename}" is now an area${this.parent ? ` inside ${this.parent}` : ''}.`);
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
   }
 }
 

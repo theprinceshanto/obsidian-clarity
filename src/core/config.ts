@@ -54,6 +54,5 @@ export function withRoot(s: ClaritySettings, root: string): ClaritySettings {
     projectsFolder: move(s.projectsFolder),
     templatesFolder: move(s.templatesFolder),
     viewsFolder: move(s.viewsFolder),
-    aiHidden: s.aiHidden.map(move),
   };
 }

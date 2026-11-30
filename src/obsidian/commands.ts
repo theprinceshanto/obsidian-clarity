@@ -4,7 +4,7 @@ import { Notice, TFile, normalizePath } from 'obsidian';
 import type ClarityPlugin from '../main';
 import { readPlannerFull, reportError } from './daily-engine';
 import {
-  AddTaskModal, BindNoteModal, CompleteProjectModal, NewAreaModal, NewCardModal, NewProjectModal,
+  AddTaskModal, BindNoteModal, CompleteProjectModal, PromoteProjectModal, NewAreaModal, NewCardModal, NewProjectModal,
 } from './modals';
 import { typeOf } from './vault-io';
 
@@ -46,6 +46,17 @@ export function registerCommands(plugin: ClarityPlugin): void {
     callback: () => {
       const f = active();
       new CompleteProjectModal(ctx(), f && typeOf(app, f) === 'project' ? f : null).open();
+    },
+  });
+
+  plugin.addCommand({
+    id: 'promote-project',
+    name: 'Promote project to area',
+    checkCallback: (checking) => {
+      const f = active();
+      if (!f || typeOf(app, f) !== 'project') return false;
+      if (!checking) new PromoteProjectModal(ctx(), f).open();
+      return true;
     },
   });
 

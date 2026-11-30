@@ -69,6 +69,7 @@ export const HEADINGS = {
   research: 'Research & ideas',
   explanation: 'Short explanation',
   boundProjects: 'Bound projects',
+  subAreas: 'Sub-areas',
   linkedNotes: 'Linked notes',
   description: 'Short description',
   possibleOutput: 'Possible output',

@@ -4,14 +4,14 @@ import { ItemView, Menu, Platform, TFile, debounce, setIcon, type WorkspaceLeaf 
 import type { ClaritySettings } from '../core/config';
 import { parseDaily } from '../core/daily';
 import { daysBetween, fromDateKey, shiftDateKey, toDateKey } from '../core/dates';
-import { nextAction, priorityOf, priorityRank } from '../core/projects';
+import { nextAction, nextActionItem, priorityOf, priorityRank } from '../core/projects';
 import { minutesOf, nextReminderIndex } from '../core/reminders';
 import { upcomingAgenda } from '../core/recurrence';
 import { toggleCheckByText } from '../core/sections';
 import { habitStreak, weekRings } from '../core/streaks';
 import type { CheckItem, DailyState } from '../core/types';
 import { dailyPath, ensureDaily, readPlanner, reportError } from './daily-engine';
-import { editBody, filesOfType, propsOf, typeOf } from './vault-io';
+import { editBody, filesOfType, propsOf, typeOf, workNotes } from './vault-io';
 
 export const VIEW_TYPE_TODAY = 'clarity-today';
 
@@ -138,7 +138,14 @@ export class TodayView extends ItemView {
       });
     } else {
       this.renderReminders(root, state);
-      this.renderChecks(root, 'Tasks', state.tasks, file, `${state.tasks.filter((t) => !t.done).length} left`);
+      // Areas promoted from a project are no longer in Active projects; their next action joins the day's tasks.
+      const areaTasks: { area: TFile; item: CheckItem }[] = [];
+      for (const area of workNotes(this.app, s.templatesFolder).filter((f) => typeOf(this.app, f) === 'area').sort((a, b) => a.basename.localeCompare(b.basename))) {
+        const item = nextActionItem(await this.app.vault.cachedRead(area));
+        if (item) areaTasks.push({ area, item });
+      }
+      const left = state.tasks.filter((t) => !t.done).length + areaTasks.length;
+      this.renderChecks(root, 'Tasks', state.tasks, file, `${left} left`, areaTasks);
       const actions = root.lastElementChild as HTMLElement;
       const row = actions.createDiv({ cls: 'clarity-actions' });
       this.button(row, 'Add task', false, () => this.host.openAddTask());
@@ -259,13 +266,21 @@ export class TodayView extends ItemView {
     });
   }
 
-  private renderChecks(root: HTMLElement, title: string, items: CheckItem[], file: TFile, count: string): void {
+  private renderChecks(root: HTMLElement, title: string, items: CheckItem[], file: TFile, count: string, areaTasks: { area: TFile; item: CheckItem }[] = []): void {
     const sec = this.section(root, title, count);
-    if (!items.length) sec.createEl('p', { cls: 'clarity-hint', text: 'No tasks today.' });
+    if (!items.length && !areaTasks.length) sec.createEl('p', { cls: 'clarity-hint', text: 'No tasks today.' });
     for (const t of items) {
       const row = sec.createDiv({ cls: 'clarity-row' });
       this.checkbox(row, t, file);
       row.createSpan({ cls: `clarity-main${t.done ? ' is-done' : ''}`, text: t.text });
+    }
+    // Ticking one ticks it in the area's Next actions; the following action then takes its place.
+    for (const { area, item } of areaTasks) {
+      const row = sec.createDiv({ cls: 'clarity-row clarity-area-task' });
+      this.checkbox(row, item, area);
+      const main = row.createDiv({ cls: 'clarity-main', text: item.text });
+      const link = main.createEl('a', { cls: 'clarity-sub clarity-link', text: area.basename, href: '#', attr: { title: `Next action in ${area.basename}` } });
+      link.addEventListener('click', (e) => { e.preventDefault(); void this.app.workspace.getLeaf(false).openFile(area); });
     }
   }
 

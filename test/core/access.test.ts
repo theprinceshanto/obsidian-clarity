@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  HIDDEN_LINK, cleanVaultPath, frontmatter, hiddenByList, hiddenByProperty, linkTargets, maskHiddenLinks, parseHiddenList, setupCommands,
+  HIDDEN_LINK, cleanVaultPath, renameHiddenEntries, frontmatter, hiddenByList, hiddenByProperty, linkTargets, maskHiddenLinks, parseHiddenList, setupCommands,
   stripFrontmatter,
 } from '../../src/core/access';
 import { DEFAULT_SETTINGS, withRoot } from '../../src/core/config';
@@ -54,9 +54,19 @@ describe('hidden from AI', () => {
     expect(linkTargets(md)).toEqual(['Bank', 'Bank', 'Open', 'Private/Plan.md', 'Open.md']);
   });
 
-  test('hidden paths follow a new Clarity folder', () => {
+  test('a new Clarity folder setting leaves hidden paths alone (no files move)', () => {
     const s = { ...DEFAULT_SETTINGS, aiHidden: ['Clarity/Private', 'Elsewhere'] };
-    expect(withRoot(s, 'Life').aiHidden).toEqual(['Life/Private', 'Elsewhere']);
+    expect(withRoot(s, 'Life').aiHidden).toEqual(['Clarity/Private', 'Elsewhere']);
+  });
+
+  test('a renamed or moved note or folder keeps its hidden entry', () => {
+    const list = ['Clarity/Knowledge/Reference/Bank.md', 'Private', 'Other.md'];
+    expect(renameHiddenEntries(list, 'Clarity/Knowledge/Reference/Bank.md', 'Vault/Bank details.md'))
+      .toEqual(['Vault/Bank details.md', 'Private', 'Other.md']);
+    expect(renameHiddenEntries(list, 'Private', 'Personal')).toEqual(['Clarity/Knowledge/Reference/Bank.md', 'Personal', 'Other.md']);
+    expect(renameHiddenEntries(['Private/Deep/a.md'], 'Private', 'Personal')).toEqual(['Personal/Deep/a.md']);
+    expect(renameHiddenEntries(['other.md'], 'Other.md', 'Moved/Other.md')).toEqual(['Moved/Other.md']);
+    expect(renameHiddenEntries(list, 'Notes/x.md', 'Notes/y.md')).toBeNull();
   });
 });
 
