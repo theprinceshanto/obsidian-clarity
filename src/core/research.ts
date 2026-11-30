@@ -92,6 +92,22 @@ export function insertResearchEntry(md: string, date: string): { md: string; cur
   return { md: lines.join(eol), cursorLine: plan.cursorLine, existing: false };
 }
 
+/**
+ * The note with lines added to the dated entry for `date`, which is created when missing. A new entry's empty
+ * bullet is filled first; otherwise the lines go below the entry's last line.
+ */
+export function addToResearchEntry(md: string, date: string, add: string[]): string {
+  if (!add.length) return md;
+  const withEntry = insertResearchEntry(md, date).md;
+  const entry = researchEntries(withEntry).find((e) => e.date === date);
+  if (!entry) return md;
+  const eol = eolOf(withEntry);
+  const lines = withEntry.split(eol);
+  if (entry.endLine > entry.headingLine && /^\s*[-*+]\s*$/.test(lines[entry.endLine])) lines.splice(entry.endLine, 1, ...add);
+  else lines.splice(entry.endLine + 1, 0, ...add);
+  return lines.join(eol);
+}
+
 /** Entries older than `today`, which the fold toggle shrinks. */
 export const pastEntries = (md: string, today: string): ResearchEntry[] => researchEntries(md).filter((e) => e.date < today);
 

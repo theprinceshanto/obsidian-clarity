@@ -3,6 +3,7 @@
 // brings the native block back for anything the header does not cover.
 
 import { MarkdownView, Menu, Notice, normalizePath, setIcon, type TFile } from 'obsidian';
+import { AI_HIDDEN_PROP, hiddenByList, isTruthyFlag } from '../core/access';
 import { daysBetween, toDateKey } from '../core/dates';
 import { parseWikiTarget, toWikiValue } from '../core/links';
 import { isInFolder } from '../core/notes';
@@ -272,6 +273,24 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
     }
   }
 
+  /** Shows whether Claude and Codex can see the note; a click hides or shows it through its own property. */
+  function renderAiSwitch(actions: HTMLElement, before: HTMLElement, file: TFile, p: Record<string, unknown>): void {
+    const listed = hiddenByList(file.path, plugin.settings.aiHidden);
+    const hidden = listed || isTruthyFlag(p[AI_HIDDEN_PROP]);
+    const b = createEl('button', {
+      cls: `clarity-props-toggle clarity-ai-switch${hidden ? ' is-hidden' : ''}`,
+      attr: { title: listed ? 'Hidden by the "Hidden from AI" list in Clarity settings' : hidden ? 'Claude and Codex cannot see this note. Click to show it.' : 'Claude and Codex can see this note. Click to hide it.' },
+    });
+    setIcon(b.createSpan({ cls: 'clarity-ai-icon' }), hidden ? 'eye-off' : 'bot');
+    b.createSpan({ text: hidden ? 'Hidden from AI' : 'Visible to AI' });
+    if (listed) b.disabled = true;
+    else b.addEventListener('click', () => void setProps(app, file, (fm) => {
+      if (hidden) delete fm[AI_HIDDEN_PROP];
+      else fm[AI_HIDDEN_PROP] = true;
+    }, false));
+    actions.insertBefore(b, before);
+  }
+
   function render(panel: HTMLElement, file: TFile, type: string, root: HTMLElement, view: MarkdownView): void {
     const p = propsOf(app, file);
     panel.empty();
@@ -283,6 +302,7 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
       root.toggleClass('clarity-show-native', !root.hasClass('clarity-show-native'));
       all.setText(root.hasClass('clarity-show-native') ? 'Hide properties' : 'All properties');
     });
+    renderAiSwitch(actions, all, file, p);
     const row = panel.createDiv({ cls: 'clarity-props-row' });
     if (type === 'project') {
       renderProject(row, file, p);
@@ -310,7 +330,7 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
   }
 
   const sigOf = (file: TFile, type: string, root: HTMLElement): string =>
-    `${file.path}|${type}|${root.hasClass('clarity-show-native')}|${JSON.stringify(propsOf(app, file))}|${JSON.stringify(statsOf(file, type))}`;
+    `${file.path}|${type}|${root.hasClass('clarity-show-native')}|${plugin.settings.aiHidden.join(',')}|${JSON.stringify(propsOf(app, file))}|${JSON.stringify(statsOf(file, type))}`;
 
   const apply = (): void => {
     app.workspace.iterateAllLeaves((leaf) => {

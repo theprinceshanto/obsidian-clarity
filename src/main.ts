@@ -8,6 +8,7 @@ import { registerCommands } from './obsidian/commands';
 import { registerProjectExplorer } from './obsidian/explorer';
 import { openToday, registerDailySeeding } from './obsidian/daily-engine';
 import { AddTaskModal, NewAreaModal, NewCardModal, NewProjectModal } from './obsidian/modals';
+import { installServer } from './obsidian/ai-access';
 import { registerAreaProjects } from './obsidian/area-projects';
 import { registerBacklinks } from './obsidian/backlinks';
 import { registerProjectResources } from './obsidian/project-resources';
@@ -42,6 +43,7 @@ export default class ClarityPlugin extends Plugin {
 
     this.reminders = new ReminderScheduler(this.app, () => this.settings);
     this.app.workspace.onLayoutReady(() => {
+      installServer(this).catch((e) => console.error('Clarity: could not write the MCP server', e));
       this.applyReminderSetting();
       if (this.settings.openTodayOnStartup) void activateTodayView(this);
     });

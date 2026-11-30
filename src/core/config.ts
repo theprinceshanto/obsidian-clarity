@@ -16,6 +16,8 @@ export interface ClaritySettings {
   openTodayOnStartup: boolean;
   /** Notes outside the Clarity folder get the note header too. */
   headerOnAllNotes: boolean;
+  /** Notes and folders Claude and Codex cannot see. Everything else is open to them. */
+  aiHidden: string[];
 }
 
 export const DEFAULT_SETTINGS: ClaritySettings = {
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: ClaritySettings = {
   reminders: true,
   openTodayOnStartup: true,
   headerOnAllNotes: true,
+  aiHidden: [],
 };
 
 /** Rewrites every default path that sits under the old root to sit under a new root. */
@@ -51,5 +54,6 @@ export function withRoot(s: ClaritySettings, root: string): ClaritySettings {
     projectsFolder: move(s.projectsFolder),
     templatesFolder: move(s.templatesFolder),
     viewsFolder: move(s.viewsFolder),
+    aiHidden: s.aiHidden.map(move),
   };
 }

@@ -6,6 +6,7 @@ Clarity's workflow inside Obsidian, on desktop and mobile:
 - Insight, idea and reference cards. A card's links say where it leads and why; insights and ideas start **raw** and become **linked** once they have a link.
 - Areas and projects. A note belongs to an area through its own `area` property, set from the note header. A note belongs to a project when the project links to it under Research & ideas or Outputs: picking a project in the header asks which section (research links go in today's entry), unticking it takes the link out, and links typed in the project show up in the header. A note can be in several projects at once. Type a name in the header's Action field and press Enter to link the note in that action; a new name creates a note in `Clarity/Knowledge/Actions`. The header appears on notes anywhere in the vault; a setting limits it to the Clarity folder.
 - A Today view with reminders, tasks, habit streaks, the next 7 days, active projects and raw cards.
+- AI access for Claude Code and Codex, so every model and session works from the same projects. You choose what stays hidden.
 
 Everything is plain Markdown with YAML properties. Notes stay readable and editable with the plugin turned off.
 
@@ -103,9 +104,33 @@ Directions: `none`, `lateral`, `downstream`, `upstream`. Typing a link line by h
 | Create Clarity folders | Creates the planner, templates and views that are missing |
 | Add example content | Adds a small sample set of areas, projects, cards, notes and daily notes; never overwrites |
 
+## AI access (Claude Code, Codex)
+
+Clarity includes an MCP server, so Claude Code and Codex can read and edit the vault. Projects then stay consistent when you switch models, sessions or tools: each session starts from the project note and logs its work back to it.
+
+**Connect.** In Settings → Clarity → AI access, copy the command for your tool and run it once in a terminal (needs Node.js):
+
+```bash
+claude mcp add --scope user clarity -- node "<vault>/.obsidian/plugins/clarity/mcp-server.js"
+codex mcp add clarity -- node "<vault>/.obsidian/plugins/clarity/mcp-server.js"
+```
+
+The plugin writes `mcp-server.js` next to itself on desktop. The server works on the vault files directly, so Obsidian does not have to be open.
+
+**Link a code folder to a project.** Put a `.clarity` file in the folder containing `project: <project name>`, or ask the AI to link it. Sessions there call `current_project` first and log what they did under today's date in the project's Research & ideas.
+
+**Tools.** `current_project`, `link_folder`, `list_projects`, `get_project`, `add_research_entry`, `add_next_action`, `complete_next_action`, `link_output`, `get_today`, `add_task`, `search_notes`, `list_notes`, `read_note`, `write_note`, `replace_in_note`, `delete_note`.
+
+**Privacy.** Everything is readable and writable by default. To hide notes, list folders or notes under **Hidden from AI** in settings, or use the **Visible to AI / Hidden from AI** switch in a note's header (it sets `ai-hidden: true`). Hidden applies to the AI only; Obsidian shows those notes as usual. For the AI, a hidden note does not exist: it is left out of search, lists and backlinks, reading or writing it fails as if it were missing, and links to it read `[[hidden note]]`.
+
+**Safeguards.** Deleting moves a note to the vault's `.trash` folder. Replacing a whole note first saves the old text in `.obsidian/plugins/clarity/ai-backups`. A note that links to hidden notes can't be replaced in full, so those links are never lost.
+
+Notes a model opens are sent to that model's provider (Anthropic for Claude, OpenAI for Codex) as part of the conversation. Hide anything that should not leave your computer.
+
 ## Limits
 
 - Reminders only fire while Obsidian is open, and on mobile only while it is in the foreground.
+- AI access works from a computer; phones cannot run the server.
 - Clarity does not sync anything itself. Use Obsidian Sync or any sync you already use for the vault.
 
 ## Development
@@ -118,7 +143,7 @@ npm run typecheck
 npm run build      # production build
 ```
 
-`src/core` holds all workflow logic with no Obsidian imports; `src/obsidian` wires it to commands, dialogs, the Today view and vault events.
+`src/core` holds all workflow logic with no Obsidian imports; `src/obsidian` wires it to commands, dialogs, the Today view and vault events; `src/mcp` is the MCP server, bundled into `main.js` and written out by the plugin.
 
 To release: bump the version in `manifest.json`, `package.json` and `versions.json`, then push a tag with the same version (for example `0.1.1`). The release workflow builds the plugin and attaches `main.js`, `manifest.json` and `styles.css` to a draft release.
 

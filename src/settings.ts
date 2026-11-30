@@ -1,8 +1,10 @@
-import { PluginSettingTab, Setting, type App } from 'obsidian';
+import { Notice, PluginSettingTab, Setting, type App } from 'obsidian';
+import { parseHiddenList, setupCommands } from './core/access';
 import { withRoot, type ClaritySettings } from './core/config';
 import type ClarityPlugin from './main';
+import { serverPath } from './obsidian/ai-access';
 
-type PathKey = Exclude<keyof ClaritySettings, 'reminders' | 'openTodayOnStartup' | 'headerOnAllNotes' | 'root'>;
+type PathKey = Exclude<keyof ClaritySettings, 'reminders' | 'openTodayOnStartup' | 'headerOnAllNotes' | 'aiHidden' | 'root'>;
 
 const PATH_FIELDS: [PathKey, string, string][] = [
   ['dailyFolder', 'Daily notes folder', 'Point the core Daily notes plugin at the same folder so both agree.'],
@@ -85,6 +87,8 @@ export class ClaritySettingTab extends PluginSettingTab {
         }),
       );
 
+    this.aiSection(containerEl);
+
     new Setting(containerEl)
       .setName('Open today on startup')
       .setDesc('Opens the Today view when Obsidian starts.')
@@ -94,5 +98,50 @@ export class ClaritySettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }),
       );
+  }
+
+  /** Claude and Codex: what they may see, and the commands that connect them. */
+  private aiSection(el: HTMLElement): void {
+    new Setting(el).setName('AI access (Claude, Codex)').setHeading();
+    el.createEl('p', {
+      cls: 'setting-item-description',
+      text: 'Connect Claude Code or Codex and they can read and edit your notes, so every model and session works from the same projects. Each note header also has a Visible to AI / Hidden from AI switch.',
+    });
+
+    new Setting(el)
+      .setName('Hidden from AI')
+      .setDesc('Folders and notes Claude and Codex cannot see, one path per line, like "Clarity/Knowledge/Reference". A folder hides everything inside it. Obsidian itself shows them as usual.')
+      .addTextArea((t) => {
+        t.setValue(this.plugin.settings.aiHidden.join('\n')).setPlaceholder('Private\nClarity/Knowledge/Reference/Bank details.md');
+        t.inputEl.rows = 5;
+        t.inputEl.addClass('clarity-ai-hidden');
+        t.inputEl.addEventListener('blur', async () => {
+          this.plugin.settings.aiHidden = parseHiddenList(t.getValue());
+          await this.plugin.saveSettings();
+          t.setValue(this.plugin.settings.aiHidden.join('\n'));
+        });
+      });
+
+    const file = serverPath(this.plugin);
+    if (!file) {
+      el.createEl('p', { cls: 'setting-item-description', text: 'Connecting Claude or Codex works from Obsidian on a computer.' });
+      return;
+    }
+    const cmd = setupCommands(file);
+    const copyRow = (name: string, desc: string, value: string): void => {
+      const row = new Setting(el).setName(name).setDesc(desc).addButton((b) => b.setButtonText('Copy').onClick(async () => {
+        await navigator.clipboard.writeText(value);
+        new Notice('Copied. Paste it into a terminal.');
+      }));
+      row.settingEl.addClass('clarity-setup');
+      row.descEl.createEl('pre', { text: value });
+    };
+    copyRow('Connect Claude Code', 'Run once in a terminal. Needs Node.js.', cmd.claude);
+    copyRow('Connect Codex', 'Run once in a terminal, or add the lines below to ~/.codex/config.toml.', cmd.codex);
+    copyRow('Codex config', '', cmd.codexToml);
+    el.createEl('p', {
+      cls: 'setting-item-description',
+      text: 'To tie a code folder to a project, put a .clarity file in it containing "project: <project name>", or ask the AI to link the folder. Sessions there start from that project and log their work in its Research & ideas.',
+    });
   }
 }

@@ -1,6 +1,6 @@
 // Adds a note's link to a project: under today's entry in "Research & ideas", or in "Outputs".
 
-import { insertResearchEntry, researchEntries } from './research';
+import { addToResearchEntry } from './research';
 import { appendToSection, findSection, sectionLines } from './sections';
 import { HEADINGS } from './types';
 
@@ -8,7 +8,6 @@ export type ProjectSlot = 'research' | 'outputs';
 
 export const SLOT_HEADING: Record<ProjectSlot, string> = { research: HEADINGS.research, outputs: HEADINGS.outputs };
 
-const EMPTY_BULLET = /^\s*[-*+]\s*$/;
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** True when the section already links to `linktext` (with or without an alias or heading part). */
@@ -28,15 +27,7 @@ export function addNoteLink(md: string, slot: ProjectSlot, linktext: string, tod
   const bullet = `- [[${linktext}]]`;
   if (slot === 'outputs') return appendToSection(md, HEADINGS.outputs, [bullet]);
 
-  const withEntry = insertResearchEntry(md, today).md;
-  const entry = researchEntries(withEntry).find((e) => e.date === today);
-  if (!entry) return md;
-  const eol = withEntry.includes('\r\n') ? '\r\n' : '\n';
-  const lines = withEntry.split(eol);
-  // Fill the empty bullet a new entry starts with; otherwise add below the entry's last line.
-  if (entry.endLine > entry.headingLine && EMPTY_BULLET.test(lines[entry.endLine])) lines[entry.endLine] = bullet;
-  else lines.splice(entry.endLine + 1, 0, bullet);
-  return lines.join(eol);
+  return addToResearchEntry(md, today, [bullet]);
 }
 
 const WIKI_LINK = /!?\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g;
