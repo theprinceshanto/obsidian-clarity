@@ -141,7 +141,7 @@ export class ClaritySettingTab extends PluginSettingTab {
     copyRow('Codex config', '', cmd.codexToml);
     el.createEl('p', {
       cls: 'setting-item-description',
-      text: 'To tie a code folder to a project, put a .clarity file in it containing "project: <project name>", or ask the AI to link the folder. Sessions there start from that project and log their work in its Research & ideas.',
+      text: 'To tie a code folder to Clarity, put a .clarity file in it containing "area: <area name>" (a product with several projects) or "project: <project name>", or ask the AI to link the folder. Sessions there start from the right project and log their work in its Research & ideas.',
     });
   }
 }

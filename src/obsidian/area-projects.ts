@@ -1,10 +1,11 @@
 // Renders the "Bound projects" section of an area. The note holds an empty ```clarity-projects block; this
-// fills it with every project whose `area` points here: active ones first by priority and deadline, completed last.
+// fills it with the area's sub-areas, then every project in the area or any area below it: active ones first by
+// priority and deadline, completed last. A project reached through a sub-area names that sub-area.
 
 import { MarkdownRenderChild, debounce, setIcon, type MarkdownPostProcessorContext, type TFile } from 'obsidian';
-import { parseWikiTarget } from '../core/links';
 import { priorityOf, priorityRank } from '../core/projects';
 import type ClarityPlugin from '../main';
+import { areaIndex } from './areas';
 import { propsOf, typeOf } from './vault-io';
 
 export const PROJECTS_BLOCK = 'clarity-projects';
@@ -47,18 +48,38 @@ class ProjectsView extends MarkdownRenderChild {
       return st === 'active' ? 0 : st === 'completed' ? 2 : 1;
     };
     const deadline = (f: TFile): string => (typeof propsOf(app, f).deadline === 'string' && propsOf(app, f).deadline ? String(propsOf(app, f).deadline) : '9999');
+    const idx = areaIndex(app, this.plugin.settings.templatesFolder);
+    const via = new Map<TFile, string>();
     const projects = app.vault.getMarkdownFiles()
-      .filter((f) => typeOf(app, f) === 'project' && parseWikiTarget(propsOf(app, f).area) === area.basename)
+      .filter((f) => {
+        if (typeOf(app, f) !== 'project') return false;
+        const through = idx.reached(f, area);
+        if (through) via.set(f, through);
+        return !!through;
+      })
       .sort((a, b) => group(a) - group(b) || priorityRank(propsOf(app, a).priority) - priorityRank(propsOf(app, b).priority) || deadline(a).localeCompare(deadline(b)) || a.basename.localeCompare(b.basename));
 
-    if (!projects.length) {
+    const subs = idx.childrenOf(area);
+    if (!projects.length && !subs.length) {
       const empty = el.createDiv({ cls: 'clarity-res-empty' });
       setIcon(empty.createSpan({ cls: 'clarity-res-empty-icon' }), 'folder-kanban');
-      empty.createSpan({ text: 'No projects yet. Projects set to this area show up here.' });
+      empty.createSpan({ text: 'No projects yet. Projects set to this area, or to an area inside it, show up here.' });
       return;
     }
 
     const list = el.createDiv({ cls: 'clarity-res-list' });
+    const open = (f: TFile) => (e: MouseEvent): void => {
+      e.preventDefault();
+      void app.workspace.getLeaf(e.ctrlKey || e.metaKey ? 'tab' : false).openFile(f);
+    };
+    for (const s of subs) {
+      const count = projects.filter((p) => { const t = via.get(p); return !!t && t !== area.basename && (t === s.basename || idx.below(s).some((b) => b.basename === t)); }).length;
+      const row = list.createEl('a', { cls: 'clarity-res-row is-area', href: '#', attr: { 'data-href': s.path, title: 'An area inside this one' } });
+      row.createSpan({ cls: 'clarity-res-kind', text: 'Area' });
+      row.createSpan({ cls: 'clarity-res-title', text: s.basename });
+      if (count) row.createSpan({ cls: 'clarity-res-via', text: `${count} project${count === 1 ? '' : 's'}` });
+      row.addEventListener('click', open(s));
+    }
     for (const f of projects) {
       const p = propsOf(app, f);
       const done = p.status === 'completed';
@@ -70,10 +91,9 @@ class ProjectsView extends MarkdownRenderChild {
       });
       row.createSpan({ cls: 'clarity-res-kind', text: done ? 'Done' : cap(priority) });
       row.createSpan({ cls: 'clarity-res-title', text: f.basename });
-      row.addEventListener('click', (e) => {
-        e.preventDefault();
-        void app.workspace.getLeaf(e.ctrlKey || e.metaKey ? 'tab' : false).openFile(f);
-      });
+      const through = via.get(f);
+      if (through && through !== area.basename) row.createSpan({ cls: 'clarity-res-via', text: through });
+      row.addEventListener('click', open(f));
     }
   }
 }

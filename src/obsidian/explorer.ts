@@ -1,13 +1,15 @@
-// File explorer ordering for the Projects folder: active projects first (highest priority, then soonest deadline), then
-// anything else, completed projects last. Obsidian has no API for sorting the explorer, so this tags each
-// file row with a class and an inline `order`, and the folder's child list is a flex column (see styles.css).
+// File explorer ordering. Projects folder: active projects first (highest priority, then soonest deadline), then
+// anything else, completed projects last. Areas folder: top-level areas first, then the areas inside them, level by
+// level. Obsidian has no API for sorting the explorer, so this tags each file row with a class and an inline
+// `order`, and the folder's child list is a flex column (see styles.css).
 
 import { debounce, normalizePath, type Plugin, type TFile } from 'obsidian';
 import type { ClaritySettings } from '../core/config';
 import { PRIORITIES, priorityOf, priorityRank } from '../core/projects';
+import { areaIndex } from './areas';
 import { propsOf, typeOf } from './vault-io';
 
-const ROW_CLASSES = ['clarity-project-active', 'clarity-project-completed', ...PRIORITIES.map((p) => `clarity-priority-${p}`)];
+const ROW_CLASSES = ['clarity-project-active', 'clarity-project-completed', 'clarity-area-nested', ...PRIORITIES.map((p) => `clarity-priority-${p}`)];
 const LIST_CLASS = 'clarity-project-list';
 
 type Group = 'active' | 'other' | 'completed';
@@ -22,16 +24,48 @@ function groupOf(status: unknown): Group {
 export function registerProjectExplorer(plugin: Plugin, getSettings: () => ClaritySettings): void {
   const { app } = plugin;
 
-  const apply = (): void => {
-    const folder = normalizePath(getSettings().projectsFolder);
-    const explorers = app.workspace.getLeavesOfType('file-explorer');
-    for (const leaf of explorers) {
-      const root = leaf.view.containerEl;
-      const title = root.querySelector(`.nav-folder-title[data-path="${CSS.escape(folder)}"]`);
+  /** The file rows directly inside `folder` in each open explorer, with the list made sortable. */
+  const listsOf = (folder: string): HTMLElement[] => {
+    const out: HTMLElement[] = [];
+    for (const leaf of app.workspace.getLeavesOfType('file-explorer')) {
+      const title = leaf.view.containerEl.querySelector(`.nav-folder-title[data-path="${CSS.escape(normalizePath(folder))}"]`);
       const list = title?.parentElement?.querySelector(':scope > .nav-folder-children');
       if (!(list instanceof HTMLElement)) continue;
       list.addClass(LIST_CLASS);
+      out.push(list);
+    }
+    return out;
+  };
 
+  const pathOf = (row: HTMLElement): string => row.querySelector('.nav-file-title')?.getAttribute('data-path') ?? '';
+
+  /** Areas folder: top-level areas first, then each level below; by name within a level. */
+  const applyAreas = (): void => {
+    const s = getSettings();
+    const idx = areaIndex(app, s.templatesFolder);
+    const depthOf = (name: string): number => {
+      let d = 0;
+      for (let p = idx.parentOf(name); p && d < 16; p = idx.parentOf(p)) d++;
+      return d;
+    };
+    for (const list of listsOf(s.areasFolder)) {
+      const meta = Array.from(list.querySelectorAll<HTMLElement>(':scope > .nav-file')).map((row) => {
+        const file = app.vault.getFileByPath(pathOf(row));
+        const isArea = !!file && typeOf(app, file) === 'area';
+        return { row, depth: isArea ? depthOf(file.basename) : 99, name: pathOf(row) };
+      });
+      meta.sort((a, b) => a.depth - b.depth || a.name.localeCompare(b.name));
+      meta.forEach(({ row, depth }, i) => {
+        row.removeClasses(ROW_CLASSES);
+        if (depth > 0 && depth < 99) row.addClass('clarity-area-nested');
+        row.style.order = String(i);
+      });
+    }
+  };
+
+  const apply = (): void => {
+    applyAreas();
+    for (const list of listsOf(getSettings().projectsFolder)) {
       const rows = Array.from(list.querySelectorAll<HTMLElement>(':scope > .nav-file'));
       const meta = rows.map((row) => {
         const path = row.querySelector('.nav-file-title')?.getAttribute('data-path') ?? '';

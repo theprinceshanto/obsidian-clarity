@@ -6,12 +6,12 @@ import {
 } from '../core/cards';
 import type { ClaritySettings } from '../core/config';
 import { toDateKey } from '../core/dates';
-import { bindingUpdate } from '../core/links';
+import { areaNames, hasArea, toggleArea } from '../core/areas';
 import { yamlFrontmatter } from '../core/notes';
 import { PRIORITIES, newAreaNote, newProjectNote, priorityOf, projectProof, setProof, type Priority } from '../core/projects';
 import type { CardType } from '../core/types';
 import { addTaskToToday, reportError } from './daily-engine';
-import { createNote, editBody, filesOfType, propsOf, resolveLink, setProps } from './vault-io';
+import { createNote, editBody, filesOfType, propsOf, setProps } from './vault-io';
 
 interface Ctx {
   app: App;
@@ -204,39 +204,33 @@ export class NewProjectModal extends FormModal {
 // ---------- Bind note ----------
 
 export class BindNoteModal extends FormModal {
-  private area = '';
-  constructor(ctx: Ctx, private readonly note: TFile) { super(ctx, 'Bind note to area', 'Save binding'); }
-
-  private areaChanged = false;
-
-  /** Describes a current value the dropdown cannot show, so the user knows it is kept unless they change it. */
-  private keptNote(setting: Setting, raw: unknown, resolved: string): void {
-    if (raw === undefined || raw === null || raw === '' || resolved) return;
-    setting.setDesc(`Currently ${Array.isArray(raw) ? raw.join(', ') : String(raw)}. Kept unless you choose another value.`);
-  }
+  /** Areas whose switch was changed, with the new state. Untouched entries stay as written. */
+  private readonly changes = new Map<string, boolean>();
+  constructor(ctx: Ctx, private readonly note: TFile) { super(ctx, 'Bind note to areas', 'Save binding'); }
 
   protected build(el: HTMLElement): void {
     const { app } = this.ctx;
-    const fm = propsOf(app, this.note);
-    this.area = resolveLink(app, fm.area, this.note.path)?.basename ?? '';
+    const current = areaNames(propsOf(app, this.note).area);
     el.createEl('p', { text: `Note: ${this.note.basename}` });
-    const areaSetting = new Setting(el).setName('Area').addDropdown((d) => {
-      d.addOption('', 'None');
-      filesOfType(app, 'area', this.ctx.settings.templatesFolder).sort(byName).forEach((f) => d.addOption(f.basename, f.basename));
-      d.setValue(this.area).onChange((v) => { this.area = v; this.areaChanged = true; });
-    });
-    this.keptNote(areaSetting, fm.area, this.area);
+    const areas = filesOfType(app, 'area', this.ctx.settings.templatesFolder).sort(byName);
+    if (!areas.length) el.createEl('p', { cls: 'setting-item-description', text: 'There are no areas yet.' });
+    for (const a of areas) {
+      new Setting(el).setName(a.basename).addToggle((t) => t.setValue(hasArea(current, a.basename)).onChange((on) => { this.changes.set(a.basename, on); }));
+    }
     el.createEl('p', { cls: 'setting-item-description', text: "Written to the note's own area property, so the binding moves with the note. To put a note in a project, use the Project pill in its header." });
   }
 
   protected async submit(): Promise<string | void> {
-    if (!this.areaChanged) return 'Choose an area first.';
+    if (!this.changes.size) return 'Switch an area on or off first.';
+    let names: string[] = [];
     await setProps(this.ctx.app, this.note, (fm) => {
-      const u = bindingUpdate(this.area, this.areaChanged);
-      if (u.action === 'set') fm.area = u.value;
-      else if (u.action === 'delete') delete fm.area;
+      let value: unknown = fm.area;
+      for (const [name, on] of this.changes) value = toggleArea(value, name, on);
+      if (value === '') delete fm.area;
+      else fm.area = value;
+      names = areaNames(value);
     }, false);
-    new Notice(this.area ? `Bound "${this.note.basename}" to ${this.area}.` : `Removed the area from "${this.note.basename}".`);
+    new Notice(names.length ? `Bound "${this.note.basename}" to ${names.join(', ')}.` : `Removed the areas from "${this.note.basename}".`);
   }
 }
 

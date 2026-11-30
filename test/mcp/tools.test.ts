@@ -102,12 +102,73 @@ describe('projects', () => {
   });
 
   test('a .clarity file links a working folder; link_folder writes one', () => {
-    expect(call('current_project').text).toContain('not linked to a project');
+    expect(call('current_project').text).toContain('not linked to Clarity');
     expect(call('link_folder', { project: 'Alpha' }).isError).toBe(false);
     expect(fs.readFileSync(path.join(repo, '.clarity'), 'utf8')).toBe('project: Alpha\n');
     const sub = path.join(repo, 'src');
     fs.mkdirSync(sub);
     expect(call('current_project', {}, sub).text).toContain('# Project: Alpha');
+  });
+
+  test('a folder linked to an area picks among its projects', () => {
+    put('Clarity/Areas/Jonodut.md', '---\nclarity: area\n---\n## Purpose\nA product.\n\n## Bound projects\n```clarity-projects\n```\n');
+    const bill = PROJECT.replace('priority: high', 'priority: high\narea: "[[Jonodut]]"');
+    expect(call('link_folder', { area: 'jonodut' }).text).toContain('to the area Jonodut');
+    expect(fs.readFileSync(path.join(repo, '.clarity'), 'utf8')).toBe('area: Jonodut\n');
+
+    let r = call('current_project').text;
+    expect(r).toContain('# Area: Jonodut');
+    expect(r).toContain('A product.');
+    expect(r).not.toContain('clarity-projects');
+    expect(r).toContain('no active project');
+
+    put('Clarity/Projects/Billing.md', bill);
+    expect(call('current_project').text).toContain('its one active project:\n\n# Project: Billing');
+
+    put('Clarity/Projects/Onboarding.md', bill);
+    put('Clarity/Projects/Old.md', bill.replace('status: active', 'status: completed'));
+    r = call('current_project').text;
+    expect(r).toContain('- Billing (active');
+    expect(r).toContain('- Onboarding (active');
+    expect(r).not.toContain('- Old');
+    expect(r).toContain('call current_project again');
+    expect(call('current_project', { project: 'onboarding' }).text).toContain('# Project: Onboarding');
+    expect(call('current_project', { project: 'Alpha' }).text).toContain('Alpha is not in the Jonodut area');
+
+    // a new project in the area keeps the area link
+    expect(call('create_project', { title: 'Referrals', area: 'Jonodut', link_folder: true }).text).toContain('links the area Jonodut, which now includes it');
+    expect(fs.readFileSync(path.join(repo, '.clarity'), 'utf8')).toBe('area: Jonodut\n');
+    expect(call('link_folder', { area: 'Jonodut', project: 'Billing' }).isError).toBe(true);
+    expect(call('link_folder', { area: 'Nope' }).isError).toBe(true);
+  });
+
+  test('projects in several areas, and areas inside areas', () => {
+    put('Clarity/Areas/Workshop.md', '---\nclarity: area\n---\n## Purpose\nBuild things.\n');
+    put('Clarity/Areas/Venture.md', '---\nclarity: area\n---\n');
+    expect(call('create_area', { name: 'Jonodut', parent: 'workshop', purpose: 'A product.' }).text).toBe('Created area Jonodut at Clarity/Areas/Jonodut.md, inside Workshop.');
+    expect(get('Clarity/Areas/Jonodut.md')).toContain('parent: "[[Workshop]]"');
+
+    call('create_project', { title: 'Billing', areas: ['Jonodut', 'Venture'] });
+    expect(get('Clarity/Projects/Billing.md')).toContain('area:\n  - "[[Jonodut]]"\n  - "[[Venture]]"\n');
+    call('create_project', { title: 'Tooling', area: 'Workshop' });
+
+    expect(call('list_areas').text).toBe('- Venture (1 active project)\n- Workshop (2 active projects)\n  - Jonodut (1 active project)');
+
+    call('link_folder', { area: 'Workshop' });
+    const r = call('current_project').text;
+    expect(r).toContain('Areas inside it: Jonodut');
+    expect(r).toContain('- Billing (active, medium priority) [via Jonodut]');
+    expect(r).toContain('- Tooling (active, medium priority)\n');
+
+    // a project in a sub-area keeps the parent's folder link
+    expect(call('create_project', { title: 'Referrals', area: 'Jonodut', link_folder: true }).text).toContain('links the area Workshop');
+
+    expect(call('set_area_parent', { area: 'Workshop', parent: 'Jonodut' }).isError).toBe(true);
+    expect(call('set_area_parent', { area: 'Jonodut', parent: 'Venture' }).text).toBe('Jonodut now sits inside Venture.');
+    expect(get('Clarity/Areas/Jonodut.md')).toMatch(/^---\nclarity: area\nid: \S+\nparent: "\[\[Venture\]\]"\n---\n/);
+    expect(call('set_area_parent', { area: 'Jonodut' }).text).toBe('Jonodut is now a top-level area.');
+    expect(get('Clarity/Areas/Jonodut.md')).not.toContain('parent:');
+    expect(call('create_project', { title: 'X', areas: ['Nope'] }).isError).toBe(true);
   });
 
   test('log, next actions and outputs', () => {

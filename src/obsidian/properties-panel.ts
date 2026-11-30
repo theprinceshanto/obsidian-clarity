@@ -4,6 +4,7 @@
 
 import { MarkdownView, Menu, Notice, normalizePath, setIcon, type TFile } from 'obsidian';
 import { AI_HIDDEN_PROP, hiddenByList, isTruthyFlag } from '../core/access';
+import { PARENT_PROP, areaNames, hasArea, toggleArea } from '../core/areas';
 import { daysBetween, toDateKey } from '../core/dates';
 import { parseWikiTarget, toWikiValue } from '../core/links';
 import { isInFolder } from '../core/notes';
@@ -12,6 +13,7 @@ import { PRIORITIES, priorityOf, type Priority } from '../core/projects';
 import type ClarityPlugin from '../main';
 import { CompleteProjectModal } from './modals';
 import { addRecurringItem } from './planner-rows';
+import { areaIndex } from './areas';
 import { actionFiles, addAction, linkedActions, removeAction } from './note-actions';
 import { SLOTS, linkedSlots, unlinkNote } from './note-projects';
 import { SLOT_HEADING, addNoteLink } from '../core/project-links';
@@ -71,20 +73,7 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
       for (const v of PRIORITIES) choose(m, cap(v), priority, () => void setProps(app, file, (fm) => { fm.priority = v satisfies Priority; }), v);
     }));
 
-    const area = parseWikiTarget(p.area);
-    pill(panel, 'Area', area ?? 'None', 'is-area', (e) => menuFor(e, (m) => {
-      m.addItem((i) => i.setTitle('None').setChecked(!area).onClick(() => void setProps(app, file, (fm) => { fm.area = ''; })));
-      filesOfType(app, 'area', plugin.settings.templatesFolder)
-        .sort((a, b) => a.basename.localeCompare(b.basename))
-        .forEach((f) => m.addItem((i) => i.setTitle(f.basename).setChecked(area === f.basename).onClick(() => void setProps(app, file, (fm) => { fm.area = toWikiValue(f.basename); }))));
-      if (area) {
-        m.addSeparator();
-        m.addItem((i) => i.setTitle(`Open ${area}`).setIcon('arrow-up-right').onClick(() => {
-          const t = app.metadataCache.getFirstLinkpathDest(area, file.path);
-          if (t) void app.workspace.getLeaf(false).openFile(t);
-        }));
-      }
-    }));
+    areaPill(panel, file, p, true);
 
     const deadline = typeof p.deadline === 'string' ? p.deadline : '';
     const dl = panel.createDiv({ cls: 'clarity-chip is-deadline is-action' });
@@ -96,6 +85,52 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
       const left = daysBetween(toDateKey(new Date()), input.value);
       dl.createSpan({ cls: `clarity-chip-note${left <= 21 ? ' is-due' : ''}`, text: left < 0 ? `${-left}d late` : left === 0 ? 'today' : `${left}d` });
     }
+  }
+
+  /**
+   * The Area pill: a project or note can sit in several areas. Each menu item switches one on or off; with
+   * several, the pill names the first and counts the rest. Projects keep an empty `area` when they have none.
+   */
+  function areaPill(row: HTMLElement, file: TFile, p: Record<string, unknown>, isProject: boolean): void {
+    const idx = areaIndex(app, plugin.settings.templatesFolder);
+    const names = areaNames(p.area);
+    const label = names.length ? `${names[0].split('/').pop()}${names.length > 1 ? ` +${names.length - 1}` : ''}` : 'None';
+    const set = (value: string | string[]): void => void setProps(app, file, (fm) => {
+      if (value === '' && !isProject) delete fm.area;
+      else fm.area = value;
+    });
+    pill(row, names.length > 1 ? 'Areas' : 'Area', label, 'is-area', (e) => menuFor(e, (m) => {
+      m.addItem((i) => i.setTitle('None').setChecked(!names.length).onClick(() => set('')));
+      for (const a of idx.areas) {
+        const on = hasArea(names, a.basename);
+        const depth = (() => { let d = 0; for (let x = idx.parentOf(a.basename); x && d < 8; x = idx.parentOf(x)) d++; return d; })();
+        m.addItem((i) => i.setTitle(`${'\u2003'.repeat(depth)}${a.basename}`).setChecked(on).onClick(() => set(toggleArea(p.area, a.basename, !on))));
+      }
+      const open = names.map((n) => idx.file(n)).filter((f): f is TFile => !!f);
+      if (open.length) m.addSeparator();
+      for (const f of open) m.addItem((i) => i.setTitle(`Open ${f.basename}`).setIcon('arrow-up-right').onClick(() => void app.workspace.getLeaf(false).openFile(f)));
+    }), names.length > 1 ? names.join(', ') : undefined);
+  }
+
+  /** An area's header: the area it sits inside. An area cannot go inside itself or one of its own sub-areas. */
+  function renderAreaParent(row: HTMLElement, file: TFile, p: Record<string, unknown>): void {
+    const idx = areaIndex(app, plugin.settings.templatesFolder);
+    const parent = idx.parentOf(file.basename);
+    const raw = parseWikiTarget(p[PARENT_PROP]);
+    pill(row, 'Inside', parent ?? (raw ? `${raw} (missing)` : 'Nothing'), 'is-area', (e) => menuFor(e, (m) => {
+      m.addItem((i) => i.setTitle('Nothing (top level)').setChecked(!parent).onClick(() => void setProps(app, file, (fm) => { delete fm[PARENT_PROP]; }, false)));
+      for (const a of idx.areas) {
+        if (a === file) continue;
+        const ok = idx.canNest(file, a);
+        m.addItem((i) => i.setTitle(a.basename).setChecked(parent === a.basename).setDisabled(!ok)
+          .onClick(() => { if (ok) void setProps(app, file, (fm) => { fm[PARENT_PROP] = toWikiValue(a.basename); }, false); }));
+      }
+      const up = parent ? idx.file(parent) : null;
+      if (up) {
+        m.addSeparator();
+        m.addItem((i) => i.setTitle(`Open ${up.basename}`).setIcon('arrow-up-right').onClick(() => void app.workspace.getLeaf(false).openFile(up)));
+      }
+    }), 'The area this one sits inside. Its projects also show in that area.');
   }
 
   /**
@@ -162,12 +197,15 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
 
   /** Everything derived from other notes, so the header refreshes when it changes. */
   function statsOf(file: TFile, type: string): unknown {
+    // Area pills list every area and its nesting, so any area or parent change redraws the header.
+    const tree = areaIndex(app, plugin.settings.templatesFolder).areas.map((a) => `${a.basename}<${String(propsOf(app, a)[PARENT_PROP] ?? '')}`);
+    if (type === 'project' || type === 'area') return tree;
     if (type === 'note') {
       const tpl = plugin.settings.templatesFolder;
       const projects = filesOfType(app, 'project', tpl);
       const linked = projects.map((p) => `${p.path}:${linkedSlots(app, p, file).join()}`);
       const actions = linkedActions(app, plugin.settings, file).map((a) => a.path);
-      return [[...filesOfType(app, 'area', tpl).map((f) => f.path), ...linked].sort(), actionFiles(app, plugin.settings).map((a) => a.path), actions];
+      return [tree, [...linked].sort(), actionFiles(app, plugin.settings).map((a) => a.path), actions];
     }
     return null;
   }
@@ -200,16 +238,11 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
 
   function renderBinding(row: HTMLElement, file: TFile, p: Record<string, unknown>): void {
     const tpl = plugin.settings.templatesFolder;
-    const area = parseWikiTarget(p.area);
     const byName = (a: TFile, b: TFile): number => a.basename.localeCompare(b.basename);
     const projects = filesOfType(app, 'project', tpl).sort(byName);
     const linked = projects.filter((f) => linkedSlots(app, f, file).length);
 
-    pill(row, 'Area', area ?? 'None', 'is-area', (e) => menuFor(e, (m) => {
-      m.addItem((i) => i.setTitle('None').setChecked(!area).onClick(() => void setProps(app, file, (fm) => { delete fm.area; })));
-      filesOfType(app, 'area', tpl).sort(byName).forEach((f) => m.addItem((i) => i.setTitle(f.basename).setChecked(area === f.basename)
-        .onClick(() => void setProps(app, file, (fm) => { fm.area = toWikiValue(f.basename); }))));
-    }));
+    areaPill(row, file, p, false);
 
     // A note is in a project when one of its sections links to it, so adding a project means choosing a section,
     // and unticking a project takes its links out.
@@ -321,6 +354,7 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
       add.createSpan({ text: 'Add item' });
       add.addEventListener('click', () => addRecurringItem(view));
     } else if (type === 'area') {
+      renderAreaParent(row, file, p);
       // Areas show their projects and resources in the note itself, so the header has no pills.
     } else if (type === 'note') renderBinding(row, file, p);
     else renderCard(row, file, type, p);

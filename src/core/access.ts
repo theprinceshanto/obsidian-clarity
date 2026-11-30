@@ -50,6 +50,29 @@ export function frontmatter(md: string): Record<string, string> {
   return out;
 }
 
+/** A frontmatter property as a list: one value, a `[a, b]` list, or an indented `- a` list. Empty values dropped. */
+export function frontmatterList(md: string, key: string): string[] {
+  const m = /^﻿?---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(md);
+  if (!m?.[1]) return [];
+  const lines = m[1].split(/\r?\n/);
+  const unquote = (s: string): string => s.trim().replace(/^(["'])(.*)\1$/, '$2').trim();
+  const i = lines.findIndex((l) => new RegExp(`^${key.replace(/[-]/g, '\\-')}:`).test(l));
+  if (i < 0) return [];
+  const inline = lines[i].slice(key.length + 1).trim();
+  let values: string[];
+  if (inline.startsWith('[') && inline.endsWith(']')) values = (inline.slice(1, -1).match(/"[^"]*"|'[^']*'|[^,]+/g) ?? []).map(unquote);
+  else if (inline) values = [unquote(inline)];
+  else {
+    values = [];
+    for (let j = i + 1; j < lines.length; j++) {
+      const item = /^\s+-\s*(.*)$/.exec(lines[j]) ?? /^-\s+(.*)$/.exec(lines[j]);
+      if (!item) break;
+      values.push(unquote(item[1]));
+    }
+  }
+  return values.filter(Boolean);
+}
+
 /** The note without its frontmatter. */
 export const stripFrontmatter = (md: string): string => md.replace(/^﻿?---\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/, '');
 

@@ -16,7 +16,7 @@ Everything is plain Markdown with YAML properties. Notes stay readable and edita
 
 ![A project note beside the Today view](docs/screenshots/desktop-project.jpg)
 
-**Insights and ideas** keep their short text, connections and an auto-filled Backlinks list. **Areas** list their bound projects by priority:
+**Insights and ideas** keep their short text, connections and an auto-filled Backlinks list. **Areas** can sit inside other areas (the **Inside** pill in an area's header sets its `parent`), and a project or note can belong to several areas (tick more than one in the **Area** pill). An area lists the areas inside it, then its projects and those of every area below it, by priority, naming the sub-area a project comes through:
 
 | Insight | Area |
 |---|---|
@@ -79,8 +79,8 @@ Every Clarity note has a `clarity` property: `daily`, `planner`, `insight`, `ide
 | idea | `id`, `status`, `format`, `created`, `updated` | Short description, Context, Possible output, Source connections, Backlinks |
 | reference | `id`, `category`, `created`, `updated` | None (free-form) |
 | action | `id`, `created` | Linked notes |
-| area | `id` | Purpose, Standards, Observations, Open questions, Bound projects, Relevant resources |
-| project | `id`, `status`, `priority`, `area`, `deadline` | Purpose, Proof, Next actions, Research & ideas, Outputs, Relevant resources |
+| area | `id`, `parent` (optional) | Purpose, Standards, Observations, Open questions, Bound projects, Relevant resources |
+| project | `id`, `status`, `priority`, `area` (one or a list), `deadline` | Purpose, Proof, Next actions, Research & ideas, Outputs, Relevant resources |
 
 A card link is one line in the Connections (insight) or Source connections (idea) section:
 
@@ -98,7 +98,7 @@ Directions: `none`, `lateral`, `downstream`, `upstream`. Typing a link line by h
 | Add task to today | Adds a task to today's note |
 | Create insight card / idea card / reference card | Creates a card in its folder |
 | Create area / Create project | Creates an area or project note |
-| Bind note to area | Sets the active note's `area` property |
+| Bind note to areas | Switches the active note's areas on or off |
 | Complete project | Marks a project completed; asks for proof first |
 | Open planner | Opens the planner and reports lines it cannot read |
 | Create Clarity folders | Creates the planner, templates and views that are missing |
@@ -117,9 +117,9 @@ codex mcp add clarity -- node "<vault>/.obsidian/plugins/clarity/mcp-server.js"
 
 The plugin writes `mcp-server.js` next to itself on desktop. The server works on the vault files directly, so Obsidian does not have to be open.
 
-**Link a code folder to a project.** Put a `.clarity` file in the folder containing `project: <project name>`, or ask the AI to link it. Sessions there call `current_project` first and log what they did under today's date in the project's Research & ideas.
+**Link a code folder.** Put a `.clarity` file in the folder, or ask the AI to link it. `area: <area name>` suits a product repository that serves several projects over time: each session loads the active project the request is about (asking when unsure), and new projects in that area are included without relinking. `project: <project name>` ties the folder to one project. Sessions call `current_project` first and log what they did under today's date in that project's Research & ideas.
 
-**Tools.** `current_project`, `link_folder`, `create_project`, `create_area`, `create_card` (insight, idea, reference), `create_action`, `create_daily_note`, `list_projects`, `get_project`, `add_research_entry`, `add_next_action`, `complete_next_action`, `link_output`, `get_today`, `add_task`, `search_notes`, `list_notes`, `read_note`, `write_note`, `replace_in_note`, `delete_note`.
+**Tools.** `current_project`, `link_folder`, `list_areas`, `set_area_parent`, `create_project`, `create_area`, `create_card` (insight, idea, reference), `create_action`, `create_daily_note`, `list_projects`, `get_project`, `add_research_entry`, `add_next_action`, `complete_next_action`, `link_output`, `get_today`, `add_task`, `search_notes`, `list_notes`, `read_note`, `write_note`, `replace_in_note`, `delete_note`.
 
 **Privacy.** Everything is readable and writable by default. To hide notes, list folders or notes under **Hidden from AI** in settings, or use the **Visible to AI / Hidden from AI** switch in a note's header (it sets `ai-hidden: true`). Hidden applies to the AI only; Obsidian shows those notes as usual. For the AI, a hidden note does not exist: it is left out of search, lists and backlinks, reading or writing it fails as if it were missing, and links to it read `[[hidden note]]`.
 

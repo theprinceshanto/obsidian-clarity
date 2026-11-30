@@ -1047,3 +1047,9 @@ h3.clarity-entry-head.is-today { color: var(--text-normal) !important; }
   user-select: text;
 }
 textarea.clarity-ai-hidden { width: 100%; min-width: 260px; font-family: var(--font-monospace); font-size: var(--font-ui-smaller); }
+
+/* Bound projects: the sub-area a project is reached through. */
+.clarity-resources .clarity-res-via { margin-left: auto; padding-left: 8px; flex: none; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+
+/* Areas folder: areas inside other areas come after the top level, a step quieter. */
+.nav-file.clarity-area-nested .nav-file-title { color: var(--text-muted); }

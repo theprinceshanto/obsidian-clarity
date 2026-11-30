@@ -29,7 +29,7 @@ export function registerCommands(plugin: ClarityPlugin): void {
 
   plugin.addCommand({
     id: 'bind-note',
-    name: 'Bind note to area',
+    name: 'Bind note to areas',
     callback: () => {
       const f = active();
       if (!f || f.extension !== 'md') {

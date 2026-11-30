@@ -3,11 +3,11 @@
 // the notes bound to it), leaving out the project's area and anything linked in its Outputs section.
 
 import { MarkdownRenderChild, debounce, setIcon, type App, type MarkdownPostProcessorContext, type TFile } from 'obsidian';
-import { parseWikiTarget } from '../core/links';
 import { groupResources } from '../core/resources';
 import { HEADINGS } from '../core/types';
 import type ClarityPlugin from '../main';
-import { propsOf, typeOf } from './vault-io';
+import { areaIndex } from './areas';
+import { typeOf } from './vault-io';
 
 export const RESOURCES_BLOCK = 'clarity-resources';
 
@@ -81,11 +81,15 @@ class ResourcesView extends MarkdownRenderChild {
       else outgoing.push(t.path);
     }
 
-    const area = isArea ? null : parseWikiTarget(propsOf(app, project).area);
-    const areaFile = area ? app.metadataCache.getFirstLinkpathDest(area, project.path) : null;
+    const idx = areaIndex(app, this.plugin.settings.templatesFolder);
+    // A project's own areas, and an area's parent and sub-areas, have their own places on the page.
+    const parentArea = isArea ? idx.file(idx.parentOf(project.basename) ?? '') : null;
+    const areaPaths = isArea
+      ? [...idx.childrenOf(project), ...(parentArea ? [parentArea] : [])].map((f) => f.path)
+      : idx.areasOf(project).map((n) => idx.file(n)!.path);
 
     const boundTo = app.vault.getMarkdownFiles()
-      .filter((f) => isArea && f !== project && parseWikiTarget(propsOf(app, f).area) === project.basename);
+      .filter((f) => isArea && f !== project && idx.areasOf(f).some((n) => n === project.basename));
     // An area lists its projects in their own section, so they stay out of the resources.
     const projectPaths = isArea ? boundTo.filter((f) => typeOf(app, f) === 'project').map((f) => f.path) : [];
     const bound = boundTo.filter((f) => !projectPaths.includes(f.path)).map((f) => f.path);
@@ -97,7 +101,7 @@ class ResourcesView extends MarkdownRenderChild {
       bound,
       outgoing,
       incoming,
-      exclude: [project.path, ...(areaFile ? [areaFile.path] : []), ...projectPaths, ...outputs],
+      exclude: [project.path, ...areaPaths, ...projectPaths, ...outputs],
     });
 
     const items: Item[] = [];
