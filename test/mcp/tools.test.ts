@@ -123,6 +123,25 @@ describe('projects', () => {
     expect(md).toContain('## Outputs\n- [[Plain]]\n');
   });
 
+  test('create a project, filled in and linked to the working folder', () => {
+    put('Clarity/Areas/Writing.md', '---\nclarity: area\n---\n');
+    const r = call('create_project', {
+      title: 'Gamma launch', purpose: 'Launch Gamma.', next_actions: ['Draft plan', 'Book venue'], area: 'writing', priority: 'high', deadline: '2027-01-15', link_folder: true,
+    });
+    expect(r.text).toContain('Created project Gamma launch at Clarity/Projects/Gamma launch.md.');
+    const md = get('Clarity/Projects/Gamma launch.md');
+    expect(md).toMatch(/^---\nclarity: project\nid: \S+\nstatus: active\npriority: high\narea: "\[\[Writing\]\]"\ndeadline: 2027-01-15\n---\n/);
+    expect(md).toContain('## Purpose\nLaunch Gamma.\n');
+    expect(md).toContain('## Next actions\n- [ ] Draft plan\n- [ ] Book venue\n');
+    expect(md).toContain('```clarity-resources');
+    expect(fs.readFileSync(path.join(repo, '.clarity'), 'utf8')).toBe('project: Gamma launch\n');
+    expect(call('current_project').text).toContain('# Project: Gamma launch');
+    expect(call('create_project', { title: 'gamma LAUNCH' }).isError).toBe(true);
+    expect(call('create_project', { title: 'Delta', area: 'Nope' }).text).toContain('- Writing');
+    expect(call('create_project', { title: 'Delta', deadline: 'soon' }).isError).toBe(true);
+    expect(fs.existsSync(path.join(root, 'Clarity/Projects/Delta.md'))).toBe(false);
+  });
+
   test('an unknown project lists the ones there are', () => {
     const r = call('get_project', { project: 'Gamma' });
     expect(r.isError).toBe(true);
@@ -144,6 +163,54 @@ describe('notes', () => {
     expect(backups).toHaveLength(1);
     expect(fs.readFileSync(path.join(root, '.obsidian/plugins/clarity/ai-backups', backups[0]), 'utf8')).toBe('one\nthree\n');
     expect(r.text).toContain('previous text was saved');
+  });
+
+  test('create each Clarity note type', () => {
+    const card = call('create_card', {
+      type: 'insight', title: 'Small batches win', text: 'Ship less, more often.', possible_use: 'Planning talks.',
+      links: [{ note: 'Plain', direction: 'downstream', reason: 'Example' }],
+    });
+    expect(card.text).toBe('Created insight Small batches win at Clarity/Knowledge/Insights/Small batches win.md.');
+    const insight = get('Clarity/Knowledge/Insights/Small batches win.md');
+    expect(insight).toContain('clarity: insight');
+    expect(insight).toContain('status: linked');
+    expect(insight).toContain('## Short explanation\nShip less, more often.\n');
+    expect(insight).toContain('## Possible use\nPlanning talks.\n');
+    expect(insight).toContain('## Connections\n- [[Plain]] · downstream · Example\n');
+
+    call('create_card', { type: 'idea', title: 'Thread on batches', text: 'A thread.', context: 'From work.', possible_output: 'X thread', format: 'thread' });
+    const idea = get('Clarity/Knowledge/Ideas/Thread on batches.md');
+    expect(idea).toContain('status: raw');
+    expect(idea).toContain('format: thread');
+    expect(idea).toContain('## Context\nFrom work.\n');
+    expect(idea).toContain('## Possible output\nX thread\n');
+
+    call('create_card', { type: 'reference', title: 'Review checklist', text: 'Check inbox.', category: 'checklist' });
+    expect(get('Clarity/Knowledge/Reference/Review checklist.md')).toMatch(/category: checklist[\s\S]*---\nCheck inbox.\n$/);
+    expect(call('create_card', { type: 'reference', title: 'X', links: [{ note: 'Plain' }] }).isError).toBe(true);
+    expect(call('create_card', { type: 'idea', title: 'Y', links: [{ note: 'Plan' }] }).isError).toBe(true);
+    expect(call('create_card', { type: 'idea', title: 'Small batches win' }).isError).toBe(false);
+    expect(call('create_card', { type: 'insight', title: 'Small batches win' }).isError).toBe(true);
+
+    call('create_area', { name: 'Health', purpose: 'Stay strong.', standards: ['Walk daily', 'Sleep by 11'] });
+    const area = get('Clarity/Areas/Health.md');
+    expect(area).toContain('clarity: area');
+    expect(area).toContain('## Purpose\nStay strong.\n');
+    expect(area).toContain('## Standards\n- Walk daily\n- Sleep by 11\n');
+    expect(area).toContain('```clarity-projects');
+
+    expect(call('create_action', { name: 'Call Sam', notes: ['Plain', 'Public'] }).text).toBe('Created action Call Sam at Clarity/Knowledge/Actions/Call Sam.md, linking Plain, Public.');
+    expect(get('Clarity/Knowledge/Actions/Call Sam.md')).toContain('## Linked notes\n- [[Plain]]\n- [[Public]]\n');
+    expect(call('create_action', { name: 'Z', notes: ['Private'] }).isError).toBe(true);
+
+    put('Clarity/Planner.md', '## Reminder & Recurring Tasks\n- [daily 08:30] Inbox\n\n## Habits\n- Walk\n');
+    expect(call('create_daily_note').text).toBe('Created the daily note Clarity/Daily/2026-11-30.md.');
+    const daily = get('Clarity/Daily/2026-11-30.md');
+    expect(daily).toContain('clarity: daily');
+    expect(daily).toContain('- 08:30 Inbox');
+    expect(daily).toContain('- [ ] Walk');
+    expect(call('create_daily_note').isError).toBe(true);
+    expect(call('create_daily_note', { date: 'tomorrow' }).isError).toBe(true);
   });
 
   test('delete moves the note to .trash', () => {

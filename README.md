@@ -119,7 +119,7 @@ The plugin writes `mcp-server.js` next to itself on desktop. The server works on
 
 **Link a code folder to a project.** Put a `.clarity` file in the folder containing `project: <project name>`, or ask the AI to link it. Sessions there call `current_project` first and log what they did under today's date in the project's Research & ideas.
 
-**Tools.** `current_project`, `link_folder`, `list_projects`, `get_project`, `add_research_entry`, `add_next_action`, `complete_next_action`, `link_output`, `get_today`, `add_task`, `search_notes`, `list_notes`, `read_note`, `write_note`, `replace_in_note`, `delete_note`.
+**Tools.** `current_project`, `link_folder`, `create_project`, `create_area`, `create_card` (insight, idea, reference), `create_action`, `create_daily_note`, `list_projects`, `get_project`, `add_research_entry`, `add_next_action`, `complete_next_action`, `link_output`, `get_today`, `add_task`, `search_notes`, `list_notes`, `read_note`, `write_note`, `replace_in_note`, `delete_note`.
 
 **Privacy.** Everything is readable and writable by default. To hide notes, list folders or notes under **Hidden from AI** in settings, or use the **Visible to AI / Hidden from AI** switch in a note's header (it sets `ai-hidden: true`). Hidden applies to the AI only; Obsidian shows those notes as usual. For the AI, a hidden note does not exist: it is left out of search, lists and backlinks, reading or writing it fails as if it were missing, and links to it read `[[hidden note]]`.
 

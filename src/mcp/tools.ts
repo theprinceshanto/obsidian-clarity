@@ -4,13 +4,17 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { frontmatter, linkTargets } from '../core/access';
-import { addTask, parseDaily } from '../core/daily';
-import { isInFolder } from '../core/notes';
+import { addLinkedNote, newActionNote } from '../core/actions';
+import { IDEA_FORMATS, REFERENCE_CATEGORIES, formatLinkLine, linkSectionFor, makeId, newCardNote } from '../core/cards';
+import { addTask, buildDailyBody, parseDaily } from '../core/daily';
+import { isDateKey } from '../core/dates';
+import { isInFolder, safeFileName, yamlFrontmatter } from '../core/notes';
 import { addNoteLink } from '../core/project-links';
-import { nextAction } from '../core/projects';
+import { PRIORITIES, newAreaNote, newProjectNote, nextAction, priorityOf } from '../core/projects';
+import { parsePlanner } from '../core/recurrence';
 import { addToResearchEntry } from '../core/research';
 import { appendToSection, parseCheckLine, sectionLines, toggleCheckLine } from '../core/sections';
-import { HEADINGS } from '../core/types';
+import { HEADINGS, LINK_DIRECTIONS, type CardLink, type CardType, type LinkDirection } from '../core/types';
 import { ToolError, type VaultAccess } from './vault';
 
 export interface ToolContext {
@@ -110,6 +114,26 @@ function folderProject(folder: string): { file: string; name: string } | null {
   }
 }
 
+function writeFolderLink(ctx: ToolContext, folderArg: string, rel: string): string {
+  const folder = path.resolve(folderArg || ctx.cwd);
+  if (!fs.statSync(folder).isDirectory()) throw new ToolError(`${folder} is not a folder.`);
+  fs.writeFileSync(path.join(folder, CLARITY_FILE), `project: ${nameOf(rel)}\n`, 'utf8');
+  return folder;
+}
+
+const list = (v: unknown): string[] => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim());
+const firstLine = (s: string): string => s.trim().split(/\r?\n/)[0].trim();
+const newId = (): string => makeId(new Date(), Math.random);
+
+/** Fills a section with text, leaving it as it is when the text is empty. */
+const fill = (md: string, heading: string, value: string): string => (value.trim() ? appendToSection(md, heading, value.trim().split(/\r?\n/)) : md);
+
+/** A path for a new note called `title` in `folder`, refusing a name that is taken. */
+function newIn(ctx: ToolContext, folder: string, title: string): string {
+  const name = safeFileName(firstLine(title));
+  return ctx.vault.newNotePath(`${folder}/${name}.md`);
+}
+
 const bullets = (input: string): string[] =>
   input.split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim()).map((l) => (/^\s*([-*+]|\d+[.)])\s/.test(l) ? l : `- ${l.trim()}`));
 
@@ -138,10 +162,172 @@ export const TOOLS: Tool[] = [
     inputSchema: { type: 'object', properties: { project: text('Project name.'), folder: text('Folder to link. Defaults to the folder the client was started in.') }, required: ['project'] },
     run: (args, ctx) => {
       const rel = findProject(ctx, str(args, 'project'));
-      const folder = path.resolve(str(args, 'folder', false) || ctx.cwd);
-      if (!fs.statSync(folder).isDirectory()) throw new ToolError(`${folder} is not a folder.`);
-      fs.writeFileSync(path.join(folder, CLARITY_FILE), `project: ${nameOf(rel)}\n`, 'utf8');
+      const folder = writeFolderLink(ctx, str(args, 'folder', false), rel);
       return `Linked ${folder} to ${nameOf(rel)}. Future sessions in this folder load it with current_project.`;
+    },
+  },
+  {
+    name: 'create_project',
+    description: 'Creates a Clarity project note in the Projects folder, with the standard sections. Optionally fills its purpose and first next actions, and links the working folder to it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: text('Project name; becomes the note name.'),
+        purpose: text('Why the project exists and what done looks like. Optional.'),
+        next_actions: { type: 'array', items: { type: 'string' }, description: 'First next actions, one per item. Optional.' },
+        area: text('Name of an existing area note. Optional.'),
+        priority: { type: 'string', enum: [...PRIORITIES], description: 'Defaults to medium.' },
+        deadline: text('YYYY-MM-DD. Optional.'),
+        link_folder: { type: 'boolean', description: 'Also link the working folder to the new project (writes a .clarity file). Only when the user agrees.' },
+        folder: text('Folder to link. Defaults to the folder the client was started in.'),
+      },
+      required: ['title'],
+    },
+    run: (args, ctx) => {
+      const title = firstLine(str(args, 'title'));
+      const s = ctx.vault.settings;
+      const rel = ctx.vault.newNotePath(`${s.projectsFolder}/${safeFileName(title)}.md`);
+      const taken = projects(ctx).find((p) => nameOf(p).toLowerCase() === safeFileName(title).toLowerCase());
+      if (taken) throw new ToolError(`A project called "${nameOf(taken)}" already exists. Use get_project to read it.`);
+
+      let area: string | undefined;
+      const areaArg = str(args, 'area', false).replace(/^\[\[|\]\]$/g, '').trim();
+      if (areaArg) {
+        const areas = ctx.vault.visibleNotes().filter((p) => !isInFolder(p, s.templatesFolder) && frontmatter(ctx.vault.raw(p)).clarity === 'area');
+        const hit = areas.find((p) => nameOf(p).toLowerCase() === areaArg.toLowerCase());
+        if (!hit) throw new ToolError(`No area called "${areaArg}". Areas:\n${areas.map((p) => `- ${nameOf(p)}`).join('\n') || '(none)'}`);
+        area = nameOf(hit);
+      }
+      const deadline = str(args, 'deadline', false).trim();
+      if (deadline && !isDateKey(deadline)) throw new ToolError('deadline must be a date like 2026-12-31.');
+
+      const n = newProjectNote({ title, area, deadline: deadline || undefined, priority: priorityOf(args.priority) }, newId());
+      let body = n.body;
+      body = fill(body, HEADINGS.purpose, str(args, 'purpose', false));
+      const actions = list(args.next_actions);
+      if (actions.length) body = appendToSection(body, HEADINGS.nextActions, actions.map((a) => `- [ ] ${firstLine(a)}`));
+      ctx.vault.write(rel, yamlFrontmatter(n.props) + body);
+
+      const linked = args.link_folder === true ? writeFolderLink(ctx, str(args, 'folder', false), rel) : null;
+      return `Created project ${nameOf(rel)} at ${rel}.${linked ? ` Linked ${linked} to it.` : ''}`;
+    },
+  },
+  {
+    name: 'create_card',
+    description: 'Creates a knowledge card: an insight, an idea or a reference, with its sections and properties, in its Knowledge folder. Insights and ideas start raw and become linked once they link to another note.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: ['insight', 'idea', 'reference'] },
+        title: text('Card name; becomes the note name.'),
+        text: text('Insight: short explanation. Idea: short description. Reference: the whole content.'),
+        possible_use: text('Insight only: where it could be used.'),
+        context: text('Idea only: where it came from.'),
+        possible_output: text('Idea only: what it could become.'),
+        format: { type: 'string', enum: [...IDEA_FORMATS], description: 'Idea only. Defaults to none.' },
+        category: { type: 'string', enum: [...REFERENCE_CATEGORIES], description: 'Reference only. Defaults to other.' },
+        links: {
+          type: 'array',
+          description: 'Insight and idea only: notes this card connects to.',
+          items: {
+            type: 'object',
+            properties: {
+              note: text('Path or name of an existing note.'),
+              direction: { type: 'string', enum: [...LINK_DIRECTIONS], description: 'upstream: it feeds this card; downstream: this card feeds it; lateral: related. Defaults to none.' },
+              reason: text('Why they connect, in a few words.'),
+            },
+            required: ['note'],
+          },
+        },
+      },
+      required: ['type', 'title'],
+    },
+    run: (args, ctx) => {
+      const type = str(args, 'type') as CardType;
+      if (!['insight', 'idea', 'reference'].includes(type)) throw new ToolError('type must be insight, idea or reference.');
+      const s = ctx.vault.settings;
+      const folder = type === 'insight' ? s.insightsFolder : type === 'idea' ? s.ideasFolder : s.referenceFolder;
+      const rel = newIn(ctx, folder, str(args, 'title'));
+      const format = str(args, 'format', false);
+      const category = str(args, 'category', false);
+      if (format && !(IDEA_FORMATS as readonly string[]).includes(format)) throw new ToolError(`format must be one of ${IDEA_FORMATS.join(', ')}.`);
+      if (category && !(REFERENCE_CATEGORIES as readonly string[]).includes(category)) throw new ToolError(`category must be one of ${REFERENCE_CATEGORIES.join(', ')}.`);
+
+      const links: CardLink[] = [];
+      for (const raw of Array.isArray(args.links) ? args.links : []) {
+        const l = (raw ?? {}) as Record<string, unknown>;
+        const target = ctx.vault.findNote(typeof l.note === 'string' ? l.note : '');
+        const direction = (typeof l.direction === 'string' && (LINK_DIRECTIONS as string[]).includes(l.direction) ? l.direction : 'none') as LinkDirection;
+        links.push({ target: ctx.vault.linktext(target), direction, reason: typeof l.reason === 'string' ? firstLine(l.reason) : '' });
+      }
+      if (links.length && type === 'reference') throw new ToolError('A reference has no connections section; put links in its text instead.');
+
+      const n = newCardNote(type, { title: nameOf(rel), body: typeof args.text === 'string' ? args.text : '', format: format || undefined, category: category || undefined }, newId(), ctx.today);
+      let body = n.body;
+      if (type === 'insight') body = fill(body, 'Possible use', str(args, 'possible_use', false));
+      if (type === 'idea') body = fill(fill(body, 'Context', str(args, 'context', false)), HEADINGS.possibleOutput, str(args, 'possible_output', false));
+      const section = linkSectionFor(type);
+      if (section && links.length) body = appendToSection(body, section, links.map(formatLinkLine));
+      const props = { ...n.props, ...(links.length && 'status' in n.props ? { status: 'linked' } : {}) };
+      ctx.vault.write(rel, yamlFrontmatter(props) + body);
+      return `Created ${type} ${nameOf(rel)} at ${rel}.`;
+    },
+  },
+  {
+    name: 'create_area',
+    description: 'Creates an area: an ongoing responsibility such as Health or Writing, with Purpose, Standards, Observations, Open questions, and the plugin-filled Bound projects and Relevant resources.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: text('Area name; becomes the note name.'),
+        purpose: text('What the area is for. Optional.'),
+        standards: { type: 'array', items: { type: 'string' }, description: 'Standards to keep, one per item. Optional.' },
+      },
+      required: ['name'],
+    },
+    run: (args, ctx) => {
+      const rel = newIn(ctx, ctx.vault.settings.areasFolder, str(args, 'name'));
+      const n = newAreaNote(nameOf(rel), newId());
+      let body = fill(n.body, HEADINGS.purpose, str(args, 'purpose', false));
+      const standards = list(args.standards);
+      if (standards.length) body = appendToSection(body, 'Standards', standards.map((x) => `- ${firstLine(x)}`));
+      ctx.vault.write(rel, yamlFrontmatter(n.props) + body);
+      return `Created area ${nameOf(rel)} at ${rel}.`;
+    },
+  },
+  {
+    name: 'create_action',
+    description: 'Creates an action note in Knowledge/Actions, optionally linking the notes it comes from under Linked notes. In Obsidian, a note header shows the actions that link to it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: text('Action name; becomes the note name.'),
+        notes: { type: 'array', items: { type: 'string' }, description: 'Paths or names of notes to link. Optional.' },
+      },
+      required: ['name'],
+    },
+    run: (args, ctx) => {
+      const rel = newIn(ctx, ctx.vault.settings.actionsFolder, str(args, 'name'));
+      const notes = list(args.notes).map((x) => ctx.vault.findNote(x));
+      const n = newActionNote(newId(), ctx.today);
+      const body = notes.reduce((md, note) => addLinkedNote(md, ctx.vault.linktext(note)), n.body);
+      ctx.vault.write(rel, yamlFrontmatter(n.props) + body);
+      return `Created action ${nameOf(rel)} at ${rel}${notes.length ? `, linking ${notes.map(nameOf).join(', ')}` : ''}.`;
+    },
+  },
+  {
+    name: 'create_daily_note',
+    description: "Creates the daily note for a date (today by default), filled from the Planner's reminders, recurring tasks and habits, exactly as Obsidian would.",
+    inputSchema: { type: 'object', properties: { date: text('YYYY-MM-DD. Defaults to today.') } },
+    run: (args, ctx) => {
+      const date = str(args, 'date', false).trim() || ctx.today;
+      if (!isDateKey(date)) throw new ToolError('date must be like 2026-12-31.');
+      const s = ctx.vault.settings;
+      const rel = ctx.vault.newNotePath(`${s.dailyFolder}/${date}.md`);
+      const plannerRel = s.plannerPath.replace(/\\/g, '/');
+      const planner = ctx.vault.exists(plannerRel) && !ctx.vault.isHidden(plannerRel) ? parsePlanner(ctx.vault.raw(plannerRel)).planner : { recurring: [], habits: [] };
+      ctx.vault.write(rel, yamlFrontmatter({ clarity: 'daily', date, seeded: true }) + buildDailyBody(date, planner));
+      return `Created the daily note ${rel}.`;
     },
   },
   {
@@ -277,7 +463,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'write_note',
-    description: 'Creates a note, appends to one, or replaces one in full (the old text is backed up). Prefer replace_in_note for small edits.',
+    description: 'Creates a plain note, appends to one, or replaces one in full (the old text is backed up). For Clarity notes use create_project, create_area, create_card, create_action or create_daily_note, which add the right properties and sections. Prefer replace_in_note for small edits.',
     inputSchema: {
       type: 'object',
       properties: {
