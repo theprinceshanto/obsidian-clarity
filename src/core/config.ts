@@ -13,6 +13,8 @@ export interface ClaritySettings {
   viewsFolder: string;
   reminders: boolean;
   openTodayOnStartup: boolean;
+  /** Notes outside the Clarity folder get the note header too. */
+  headerOnAllNotes: boolean;
 }
 
 export const DEFAULT_SETTINGS: ClaritySettings = {
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: ClaritySettings = {
   viewsFolder: 'Clarity/Views',
   reminders: true,
   openTodayOnStartup: true,
+  headerOnAllNotes: true,
 };
 
 /** Rewrites every default path that sits under the old root to sit under a new root. */

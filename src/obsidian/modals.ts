@@ -205,11 +205,9 @@ export class NewProjectModal extends FormModal {
 
 export class BindNoteModal extends FormModal {
   private area = '';
-  private project = '';
-  constructor(ctx: Ctx, private readonly note: TFile) { super(ctx, 'Bind note to area or project', 'Save binding'); }
+  constructor(ctx: Ctx, private readonly note: TFile) { super(ctx, 'Bind note to area', 'Save binding'); }
 
   private areaChanged = false;
-  private projectChanged = false;
 
   /** Describes a current value the dropdown cannot show, so the user knows it is kept unless they change it. */
   private keptNote(setting: Setting, raw: unknown, resolved: string): void {
@@ -221,7 +219,6 @@ export class BindNoteModal extends FormModal {
     const { app } = this.ctx;
     const fm = propsOf(app, this.note);
     this.area = resolveLink(app, fm.area, this.note.path)?.basename ?? '';
-    this.project = resolveLink(app, fm.project, this.note.path)?.basename ?? '';
     el.createEl('p', { text: `Note: ${this.note.basename}` });
     const areaSetting = new Setting(el).setName('Area').addDropdown((d) => {
       d.addOption('', 'None');
@@ -229,31 +226,17 @@ export class BindNoteModal extends FormModal {
       d.setValue(this.area).onChange((v) => { this.area = v; this.areaChanged = true; });
     });
     this.keptNote(areaSetting, fm.area, this.area);
-    const projectSetting = new Setting(el).setName('Project').addDropdown((d) => {
-      d.addOption('', 'None');
-      filesOfType(app, 'project', this.ctx.settings.templatesFolder)
-        .filter((f) => propsOf(app, f).status !== 'completed' || f.basename === this.project)
-        .sort(byName)
-        .forEach((f) => d.addOption(f.basename, f.basename));
-      d.setValue(this.project).onChange((v) => { this.project = v; this.projectChanged = true; });
-    });
-    this.keptNote(projectSetting, fm.project, this.project);
-    el.createEl('p', { cls: 'setting-item-description', text: "Written to the note's own area and project properties, so the binding moves with the note." });
+    el.createEl('p', { cls: 'setting-item-description', text: "Written to the note's own area property, so the binding moves with the note. To put a note in a project, use the Project pill in its header." });
   }
 
   protected async submit(): Promise<string | void> {
-    if (!this.areaChanged && !this.projectChanged) return 'Choose an area or project first.';
-    const apply = (fm: Record<string, unknown>, key: 'area' | 'project', chosen: string, changed: boolean): void => {
-      const u = bindingUpdate(chosen, changed);
-      if (u.action === 'set') fm[key] = u.value;
-      else if (u.action === 'delete') delete fm[key];
-    };
+    if (!this.areaChanged) return 'Choose an area first.';
     await setProps(this.ctx.app, this.note, (fm) => {
-      apply(fm, 'area', this.area, this.areaChanged);
-      apply(fm, 'project', this.project, this.projectChanged);
+      const u = bindingUpdate(this.area, this.areaChanged);
+      if (u.action === 'set') fm.area = u.value;
+      else if (u.action === 'delete') delete fm.area;
     }, false);
-    const to = [this.area, this.project].filter(Boolean).join(' and ');
-    new Notice(to ? `Bound "${this.note.basename}" to ${to}.` : `Removed bindings from "${this.note.basename}".`);
+    new Notice(this.area ? `Bound "${this.note.basename}" to ${this.area}.` : `Removed the area from "${this.note.basename}".`);
   }
 }
 

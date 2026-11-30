@@ -2,7 +2,7 @@
 // Properties block. Pills open menus and write straight back to the note's properties; "All properties"
 // brings the native block back for anything the header does not cover.
 
-import { MarkdownView, Menu, normalizePath, setIcon, type TFile } from 'obsidian';
+import { MarkdownView, Menu, Notice, normalizePath, setIcon, type TFile } from 'obsidian';
 import { daysBetween, toDateKey } from '../core/dates';
 import { parseWikiTarget, toWikiValue } from '../core/links';
 import { isInFolder } from '../core/notes';
@@ -11,8 +11,11 @@ import { PRIORITIES, priorityOf, type Priority } from '../core/projects';
 import type ClarityPlugin from '../main';
 import { CompleteProjectModal } from './modals';
 import { addRecurringItem } from './planner-rows';
+import { SLOTS, linkedSlots, unlinkNote } from './note-projects';
+import { SLOT_HEADING, addNoteLink } from '../core/project-links';
+import { reportError } from './daily-engine';
 import { addResearchEntry, toggleResearchFolds } from './research';
-import { filesOfType, propsOf, setProps, typeOf } from './vault-io';
+import { editBody, filesOfType, propsOf, setProps, typeOf } from './vault-io';
 
 const PANEL = 'clarity-props';
 const KICKER: Record<string, string> = { project: 'Project', area: 'Area', insight: 'Insight', idea: 'Idea', reference: 'Reference', daily: 'Daily note', planner: 'Planner', note: 'Note' };
@@ -84,11 +87,43 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
     dl.createSpan({ cls: 'clarity-chip-label', text: 'Due' });
     const input = dl.createEl('input', { type: 'date', cls: 'clarity-date-input', attr: { 'aria-label': 'Deadline' } });
     input.value = /^\d{4}-\d{2}-\d{2}$/.test(deadline) ? deadline : '';
-    input.addEventListener('change', () => void setProps(app, file, (fm) => { fm.deadline = input.value; }));
+    editDate(dl, input, (value) => void setProps(app, file, (fm) => { fm.deadline = value; }));
     if (input.value && status === 'active') {
       const left = daysBetween(toDateKey(new Date()), input.value);
       dl.createSpan({ cls: `clarity-chip-note${left <= 21 ? ' is-due' : ''}`, text: left < 0 ? `${-left}d late` : left === 0 ? 'today' : `${left}d` });
     }
+  }
+
+  /**
+   * A date field that is easy to change: a calendar button opens the picker (so does the "Due" label), a picked date
+   * saves at once, and a typed date saves on Enter or when you leave the field. Saving on every keystroke would
+   * redraw the header and drop focus part-way through typing.
+   */
+  function editDate(chip: HTMLElement, input: HTMLInputElement, save: (value: string) => void): void {
+    const original = input.value;
+    let typing = false;
+    const commit = (): void => {
+      typing = false;
+      // A half-typed date reads as empty: put the old one back instead of clearing the deadline.
+      if (input.validity.badInput) { input.value = original; return; }
+      if (input.value !== original) save(input.value);
+    };
+    const open = (): void => {
+      typing = false;
+      try { input.showPicker(); } catch { input.focus(); }
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); commit(); input.blur(); }
+      else if (e.key === 'Escape') { e.preventDefault(); typing = false; input.value = original; input.blur(); }
+      else if (e.key !== 'Tab') typing = true;
+    });
+    input.addEventListener('change', () => { if (!typing) commit(); });
+    input.addEventListener('blur', commit);
+    chip.querySelector('.clarity-chip-label')?.addEventListener('click', open);
+    const button = chip.createEl('button', { cls: 'clarity-date-open', attr: { 'aria-label': 'Choose a date' } });
+    setIcon(button, 'calendar');
+    button.addEventListener('click', open);
   }
 
   function renderCard(panel: HTMLElement, file: TFile, type: string, p: Record<string, unknown>): void {
@@ -111,21 +146,23 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
     if (typeof p.created === 'string') pill(panel, 'Created', p.created, 'is-meta');
   }
 
-  /** Which Clarity type a file gets a header for: its `clarity` property, or "note" for other notes inside the Clarity folder. */
+  /** Which Clarity type a file gets a header for: its `clarity` property, or "note" for any other note (by default anywhere in the vault). */
   function kindOf(file: TFile | null): string | undefined {
     if (!file || file.extension !== 'md') return undefined;
     const s = plugin.settings;
     if (isInFolder(file.path, normalizePath(s.templatesFolder)) || isInFolder(file.path, normalizePath(s.viewsFolder))) return undefined;
     const t = typeOf(app, file);
     if (t) return t;
-    return isInFolder(file.path, normalizePath(s.root)) ? 'note' : undefined;
+    return s.headerOnAllNotes || isInFolder(file.path, normalizePath(s.root)) ? 'note' : undefined;
   }
 
   /** Everything derived from other notes, so the header refreshes when it changes. */
   function statsOf(file: TFile, type: string): unknown {
     if (type === 'note') {
       const tpl = plugin.settings.templatesFolder;
-      return [...filesOfType(app, 'project', tpl), ...filesOfType(app, 'area', tpl)].map((f) => f.path).sort();
+      const projects = filesOfType(app, 'project', tpl);
+      const linked = projects.map((p) => `${p.path}:${linkedSlots(app, p, file).join()}`);
+      return [...filesOfType(app, 'area', tpl).map((f) => f.path), ...linked].sort();
     }
     return null;
   }
@@ -137,16 +174,64 @@ export function registerPropertiesPanel(plugin: ClarityPlugin): void {
     b.addEventListener('click', () => void plugin.openTodayEverywhere());
   }
 
+  /** Menu items for a note's place in a project: ticked sections link to it, and clicking one adds or removes the link. */
+  function slotItems(m: Menu, note: TFile, project: TFile): void {
+    const have = linkedSlots(app, project, note);
+    for (const slot of SLOTS) {
+      const on = have.includes(slot);
+      m.addItem((i) => i.setTitle(SLOT_HEADING[slot]).setIcon(slot === 'research' ? 'lightbulb' : 'package').setChecked(on)
+        .onClick(() => {
+          const change = on
+            ? unlinkNote(app, project, note, [slot])
+            : editBody(app, project, (md) => addNoteLink(md, slot, app.metadataCache.fileToLinktext(note, project.path, true), toDateKey(new Date())));
+          change
+            .then(() => new Notice(on
+              ? `Removed "${note.basename}" from ${SLOT_HEADING[slot]} in ${project.basename}.`
+              : `Linked "${note.basename}" in ${project.basename}, under ${SLOT_HEADING[slot]}.`))
+            .catch((e) => reportError(`update the links in ${project.path}`, e));
+        }));
+    }
+  }
+
   function renderBinding(row: HTMLElement, file: TFile, p: Record<string, unknown>): void {
-    const area = parseWikiTarget(p.area);
-    const project = parseWikiTarget(p.project);
-    const pick = (key: 'area' | 'project', current: string | null, files: TFile[]) => (e: MouseEvent): void => menuFor(e, (m) => {
-      m.addItem((i) => i.setTitle('None').setChecked(!current).onClick(() => void setProps(app, file, (fm) => { delete fm[key]; })));
-      files.sort((a, b) => a.basename.localeCompare(b.basename)).forEach((f) => m.addItem((i) => i.setTitle(f.basename).setChecked(current === f.basename).onClick(() => void setProps(app, file, (fm) => { fm[key] = toWikiValue(f.basename); }))));
-    });
     const tpl = plugin.settings.templatesFolder;
-    pill(row, 'Area', area ?? 'None', 'is-area', pick('area', area, filesOfType(app, 'area', tpl)));
-    pill(row, 'Project', project ?? 'None', 'is-area', pick('project', project, filesOfType(app, 'project', tpl)));
+    const area = parseWikiTarget(p.area);
+    const byName = (a: TFile, b: TFile): number => a.basename.localeCompare(b.basename);
+    const projects = filesOfType(app, 'project', tpl).sort(byName);
+    const linked = projects.filter((f) => linkedSlots(app, f, file).length);
+
+    pill(row, 'Area', area ?? 'None', 'is-area', (e) => menuFor(e, (m) => {
+      m.addItem((i) => i.setTitle('None').setChecked(!area).onClick(() => void setProps(app, file, (fm) => { delete fm.area; })));
+      filesOfType(app, 'area', tpl).sort(byName).forEach((f) => m.addItem((i) => i.setTitle(f.basename).setChecked(area === f.basename)
+        .onClick(() => void setProps(app, file, (fm) => { fm.area = toWikiValue(f.basename); }))));
+    }));
+
+    // A note is in a project when one of its sections links to it, so adding a project means choosing a section,
+    // and unticking a project takes its links out.
+    const names = linked.length ? `${linked[0].basename}${linked.length > 1 ? ` +${linked.length - 1}` : ''}` : 'None';
+    pill(row, linked.length > 1 ? 'Projects' : 'Project', names, 'is-area', (e) => menuFor(e, (m) => {
+      const at = { x: e.clientX, y: e.clientY };
+      if (!projects.length) m.addItem((i) => i.setTitle('No projects yet').setDisabled(true));
+      projects.forEach((f) => m.addItem((i) => i.setTitle(f.basename).setChecked(linked.includes(f)).onClick(() => {
+        if (linked.includes(f)) {
+          unlinkNote(app, f, file, SLOTS)
+            .then(() => new Notice(`Removed "${file.basename}" from ${f.basename}.`))
+            .catch((err) => reportError(`update the links in ${f.path}`, err));
+          return;
+        }
+        const next = new Menu();
+        next.addItem((item) => item.setTitle(`Choose a section in ${f.basename}`).setDisabled(true));
+        slotItems(next, file, f);
+        next.showAtPosition(at);
+      })));
+    }), linked.length > 1 ? linked.map((f) => f.basename).join(', ') : undefined);
+
+    // One "linked in" pill per project; with several, the pill is named after its project.
+    for (const target of linked) {
+      const have = linkedSlots(app, target, file);
+      pill(row, linked.length > 1 ? target.basename : 'Linked in', have.map((s) => (s === 'research' ? 'Research' : 'Outputs')).join(' + '), 'is-area is-linked',
+        (e) => menuFor(e, (m) => slotItems(m, file, target)), `Where ${target.basename} links to this note`);
+    }
   }
 
   function render(panel: HTMLElement, file: TFile, type: string, root: HTMLElement, view: MarkdownView): void {

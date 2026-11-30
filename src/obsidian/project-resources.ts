@@ -1,6 +1,6 @@
 // Renders the "Relevant resources" section of a project note. The note holds an empty
-// ```clarity-resources block; this fills it with bound notes, outgoing links and backlinks,
-// leaving out the project's area and anything already linked in its Outputs section.
+// ```clarity-resources block; this fills it with outgoing links and backlinks (and, for an area,
+// the notes bound to it), leaving out the project's area and anything linked in its Outputs section.
 
 import { MarkdownRenderChild, debounce, setIcon, type App, type MarkdownPostProcessorContext, type TFile } from 'obsidian';
 import { parseWikiTarget } from '../core/links';
@@ -84,7 +84,7 @@ class ResourcesView extends MarkdownRenderChild {
     const areaFile = area ? app.metadataCache.getFirstLinkpathDest(area, project.path) : null;
 
     const boundTo = app.vault.getMarkdownFiles()
-      .filter((f) => f !== project && parseWikiTarget(propsOf(app, f)[isArea ? 'area' : 'project']) === project.basename);
+      .filter((f) => isArea && f !== project && parseWikiTarget(propsOf(app, f).area) === project.basename);
     // An area lists its projects in their own section, so they stay out of the resources.
     const projectPaths = isArea ? boundTo.filter((f) => typeOf(app, f) === 'project').map((f) => f.path) : [];
     const bound = boundTo.filter((f) => !projectPaths.includes(f.path)).map((f) => f.path);
@@ -119,7 +119,8 @@ class ResourcesView extends MarkdownRenderChild {
     if (!items.length) {
       const empty = el.createDiv({ cls: 'clarity-res-empty' });
       setIcon(empty.createSpan({ cls: 'clarity-res-empty-icon' }), 'link-2');
-      empty.createSpan({ text: 'Nothing yet. Notes bound to this note, notes it links to and notes that link to it show up here.' });
+      const area = typeOf(this.plugin.app, this.plugin.app.vault.getFileByPath(this.sourcePath)!) === 'area';
+      empty.createSpan({ text: `Nothing yet. ${area ? 'Notes bound to this area, notes it links to' : 'Notes this project links to'} and notes that link to it show up here.` });
       return;
     }
 

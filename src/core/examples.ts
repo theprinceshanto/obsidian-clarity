@@ -45,7 +45,7 @@ export function exampleFiles(s: ClaritySettings, today: string): ExampleFile[] {
     section('Proof'),
     section('Next actions', '- [x] Write issue #1 outline\n- [ ] Pick a new header image\n- [ ] Import the subscriber list'),
     section('Research & ideas', [
-      `### ${today}`, '- Open strong: see [[Readers decide in the first line]].', '- Test a one-line promise at the top of every issue.', '',
+      `### ${today}`, '- Open strong: see [[Readers decide in the first line]].', '- Test a one-line promise at the top of every issue.', '- Cover options: [[Header image ideas]].', '',
       `### ${d(-2)}`, '- A two-colour riso header could carry over to the studio posters.', '',
       `### ${d(-4)}`, '- Fixed issue length keeps a weekly rhythm realistic.', '- Subscribers asked for shorter issues, not fewer.', '',
     ].join('\n')),
@@ -110,13 +110,13 @@ export function exampleFiles(s: ClaritySettings, today: string): ExampleFile[] {
   ));
   add(`${s.referenceFolder}/Weekly review checklist.md`, note(
     { clarity: 'reference', id: 'example-reference-1', category: 'checklist', created: d(-73), updated: d(-73) },
-    [section('Content', 'Empty the inbox. Review every active project. Pick three outcomes for next week.')],
+    ['Empty the inbox. Review every active project. Pick three outcomes for next week.\n'],
   ));
 
-  // ---- plain notes bound to an area or project
-  add(`${s.root}/Notes/Header image ideas.md`, `${yamlFrontmatter({ area: '[[Writing]]', project: '[[Newsletter relaunch]]' })}Riso texture, two colours, the issue number set large.\n`);
-  add(`${s.root}/Notes/Meeting with the print shop.md`, `${yamlFrontmatter({ area: '[[Studio]]' })}Proofs arrive Tuesday. Ask about the uncoated stock price.\n`);
-  add(`${s.root}/Notes/Reading notes - Deep Work.md`, 'Shallow work expands to fill the day unless the day is planned.\n');
+  // ---- plain notes, some bound to an area
+  add(`Header image ideas.md`, `${yamlFrontmatter({ area: '[[Writing]]' })}Riso texture, two colours, the issue number set large.\n`);
+  add(`Meeting with the print shop.md`, `${yamlFrontmatter({ area: '[[Studio]]' })}Proofs arrive Tuesday. Ask about the uncoated stock price.\n`);
+  add(`Reading notes - Deep Work.md`, 'Shallow work expands to fill the day unless the day is planned.\n');
 
   // ---- daily notes: six past days of habits, plus today
   const daily = (date: string, tasks: string, habits: string, notes = ''): void => {

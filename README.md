@@ -4,7 +4,7 @@ Clarity's workflow inside Obsidian, on desktop and mobile:
 
 - Daily notes seeded from a planner: recurring tasks, timed reminders and habits.
 - Insight, idea and reference cards. A card's links say where it leads and why; insights and ideas start **raw** and become **linked** once they have a link.
-- Areas and projects. A note belongs to an area or project through its own `area` / `project` property.
+- Areas and projects. A note belongs to an area through its own `area` property, set from the note header. A note belongs to a project when the project links to it under Research & ideas or Outputs: picking a project in the header asks which section (research links go in today's entry), unticking it takes the link out, and links typed in the project show up in the header. A note can be in several projects at once. The header appears on notes anywhere in the vault; a setting limits it to the Clarity folder.
 - A Today view with reminders, tasks, habit streaks, the next 7 days, active projects and raw cards.
 
 Everything is plain Markdown with YAML properties. Notes stay readable and editable with the plugin turned off.
@@ -76,7 +76,7 @@ Every Clarity note has a `clarity` property: `daily`, `planner`, `insight`, `ide
 | daily | `date`, `seeded` | Reminders (`- 08:30 text`), Tasks, Habits, Notes |
 | insight | `id`, `status`, `created`, `updated` | Short explanation, Possible use, Connections, Backlinks |
 | idea | `id`, `status`, `format`, `created`, `updated` | Short description, Context, Possible output, Source connections, Backlinks |
-| reference | `id`, `category`, `created`, `updated` | Content |
+| reference | `id`, `category`, `created`, `updated` | None (free-form) |
 | area | `id` | Purpose, Standards, Observations, Open questions, Bound projects, Relevant resources |
 | project | `id`, `status`, `priority`, `area`, `deadline` | Purpose, Proof, Next actions, Research & ideas, Outputs, Relevant resources |
 
@@ -96,7 +96,7 @@ Directions: `none`, `lateral`, `downstream`, `upstream`. Typing a link line by h
 | Add task to today | Adds a task to today's note |
 | Create insight card / idea card / reference card | Creates a card in its folder |
 | Create area / Create project | Creates an area or project note |
-| Bind note to area or project | Sets the active note's `area` / `project` property |
+| Bind note to area | Sets the active note's `area` property |
 | Complete project | Marks a project completed; asks for proof first |
 | Open planner | Opens the planner and reports lines it cannot read |
 | Create Clarity folders | Creates the planner, templates and views that are missing |

@@ -72,35 +72,30 @@ body {
 }
 
 .clarity-root .clarity-ring {
-  --clarity-p: 0;
+  position: relative;
+  display: block;
   width: 30px;
   height: 30px;
-  border-radius: 50%;
-  background: conic-gradient(var(--clarity-fill) calc(var(--clarity-p) * 1turn), var(--clarity-track) 0);
-  display: grid;
-  place-items: center;
 }
 
-.clarity-root .clarity-ring::after {
-  content: attr(data-d);
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--background-secondary);
-  display: grid;
-  place-items: center;
+.clarity-root .clarity-ring svg { display: block; width: 100%; height: 100%; fill: none; stroke-width: 2; }
+.clarity-root .clarity-ring-track { stroke: var(--clarity-track); }
+/* Dimmed so a full ring informs without pulling the eye; today is a touch stronger. */
+.clarity-root .clarity-ring-fill { stroke: color-mix(in srgb, var(--clarity-accent) 40%, var(--clarity-track)); }
+.clarity-root .clarity-wd.is-today .clarity-ring-fill { stroke: color-mix(in srgb, var(--clarity-accent) 65%, var(--clarity-track)); }
+
+.clarity-root .clarity-ring-day {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
+  line-height: 1;
 }
 
-.workspace-leaf-content[data-type="clarity-today"] .clarity-ring::after,
-.is-mobile .clarity-root .clarity-ring::after {
-  background: var(--background-primary);
-}
-
-.clarity-root .clarity-wd.is-today .clarity-ring::after {
-  color: var(--text-normal);
-}
+.clarity-root .clarity-wd.is-today .clarity-ring-day { color: var(--text-normal); }
 
 .clarity-root .clarity-sec h3 {
   margin: 0 0 8px;
@@ -489,7 +484,7 @@ body {
 .clarity-props .clarity-chip-icon svg { width: 14px; height: 14px; }
 
 .clarity-props input.clarity-date-input {
-  width: 98px;
+  width: 6.2em;
   min-width: 0;
   text-align: left;
   background: transparent;
@@ -927,3 +922,93 @@ h3.clarity-entry-head.is-today { color: var(--text-normal) !important; }
 
 .clarity-rec-chip input.clarity-rec-date::-webkit-calendar-picker-indicator { display: none; }
 .clarity-rec-chip.is-past input.clarity-rec-date { color: var(--text-faint); text-decoration: line-through; }
+
+/* Project deadline: a calendar button that opens the date picker. */
+.clarity-props .clarity-chip-label { cursor: inherit; }
+.clarity-props .is-deadline .clarity-chip-label { cursor: pointer; }
+.clarity-props button.clarity-date-open {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  box-shadow: none;
+  cursor: pointer;
+}
+.clarity-props button.clarity-date-open:hover { background: var(--background-modifier-hover); color: var(--clarity-accent); }
+.clarity-props button.clarity-date-open svg { width: 14px; height: 14px; }
+.is-mobile .clarity-props button.clarity-date-open { width: 26px; height: 26px; }
+
+/* Today view hierarchy: the date leads, small section labels organise, rows stay quiet. */
+.clarity-root.clarity-today { gap: 28px; }
+
+.clarity-root.clarity-today .clarity-sec h3 {
+  margin: 0 0 6px;
+  font-family: var(--font-interface);
+  font-size: 11px;
+  font-weight: var(--font-semibold);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.clarity-root.clarity-today .clarity-count { font-weight: var(--font-normal); letter-spacing: 0; text-transform: none; color: var(--text-faint); }
+
+.clarity-root.clarity-today .clarity-row,
+.clarity-root.clarity-today .clarity-agenda-day { border-top: 0; padding: 5px 0; }
+
+/* Looking ahead is set apart from today, and sits a step back. */
+.clarity-root.clarity-today .clarity-sec.is-secondary { padding-top: 20px; border-top: 1px solid var(--background-modifier-border); }
+.clarity-root.clarity-today .clarity-sec.is-secondary ~ .clarity-sec.is-secondary { margin-top: -4px; }
+
+.clarity-root.clarity-today .clarity-project { align-items: baseline; gap: 9px; }
+.clarity-root.clarity-today .clarity-project .clarity-prio { flex: none; margin: 0; align-self: flex-start; margin-top: 0.55em; }
+.clarity-root.clarity-today .clarity-project .clarity-link,
+.clarity-root.clarity-today .clarity-project .clarity-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clarity-root.clarity-today .clarity-project .clarity-link { font-weight: var(--font-normal); }
+.clarity-root.clarity-today .clarity-project .clarity-sub { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.clarity-root.clarity-today .clarity-project .clarity-pill { flex: none; background: transparent; padding: 0; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.clarity-root.clarity-today .clarity-project .clarity-pill.is-due { color: var(--clarity-coral); }
+
+.clarity-root.clarity-today .clarity-actions { gap: 4px; margin-top: 6px; }
+.clarity-root.clarity-today .clarity-actions button {
+  height: 26px;
+  min-height: 0;
+  padding: 0 8px;
+  margin-left: -8px;
+  margin-right: 12px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.clarity-root.clarity-today .clarity-actions button:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.is-mobile .clarity-root.clarity-today .clarity-actions button { height: 36px; }
+
+.clarity-root.clarity-today .clarity-start {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--clarity-tint);
+}
+.clarity-root.clarity-today .clarity-start p { margin: 0; font-size: var(--font-ui-small); }
+.clarity-root.clarity-today .clarity-start button { align-self: stretch; }
+
+.clarity-root.clarity-today .clarity-streak { color: var(--text-faint); }
+
+/* Long project names are cut short so a pill stays one line. */
+.clarity-props .clarity-chip { max-width: 100%; }
+.clarity-props .clarity-chip.is-area .clarity-chip-label,
+.clarity-props .clarity-chip.is-area .clarity-chip-value { max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

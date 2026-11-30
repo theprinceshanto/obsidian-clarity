@@ -2,7 +2,7 @@ import { PluginSettingTab, Setting, type App } from 'obsidian';
 import { withRoot, type ClaritySettings } from './core/config';
 import type ClarityPlugin from './main';
 
-type PathKey = Exclude<keyof ClaritySettings, 'reminders' | 'openTodayOnStartup' | 'root'>;
+type PathKey = Exclude<keyof ClaritySettings, 'reminders' | 'openTodayOnStartup' | 'headerOnAllNotes' | 'root'>;
 
 const PATH_FIELDS: [PathKey, string, string][] = [
   ['dailyFolder', 'Daily notes folder', 'Point the core Daily notes plugin at the same folder so both agree.'],
@@ -62,6 +62,16 @@ export class ClaritySettingTab extends PluginSettingTab {
           }),
         );
     }
+
+    new Setting(containerEl)
+      .setName('Note header on all notes')
+      .setDesc('Shows the Area and Project header on notes outside the Clarity folder too. Turn off to leave them with the standard properties. Reopen a note to see the change.')
+      .addToggle((t) =>
+        t.setValue(s.headerOnAllNotes).onChange(async (v) => {
+          this.plugin.settings.headerOnAllNotes = v;
+          await this.plugin.saveSettings();
+        }),
+      );
 
     new Setting(containerEl)
       .setName('Reminders')

@@ -84,6 +84,7 @@ export function newCardNote(
   }
   return {
     props: { ...base, category: input.category || 'other', ...dates },
-    body: sectionsBody([['Content', input.body]]),
+    // A reference is free-form: no headings, just whatever you write in it.
+    body: input.body.trim() ? `${input.body.trim()}\n` : '',
   };
 }

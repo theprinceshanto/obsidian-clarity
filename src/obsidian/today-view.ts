@@ -126,13 +126,12 @@ export class TodayView extends ItemView {
       const cell = week.createDiv({ cls: `clarity-wd${ring.date === today ? ' is-today' : ''}` });
       cell.setAttr('title', `${WEEKDAYS[rd.getDay()]}: ${Math.round(ring.ratio * habitNames.length)} of ${habitNames.length} habits`);
       cell.createSpan({ text: WEEKDAYS[rd.getDay()][0] });
-      const r = cell.createSpan({ cls: 'clarity-ring', attr: { 'data-d': String(rd.getDate()) } });
-      r.style.setProperty('--clarity-p', String(ring.future ? 0 : ring.ratio));
+      this.renderRing(cell.createSpan({ cls: 'clarity-ring' }), ring.future ? 0 : ring.ratio, rd.getDate());
     }
 
     if (!file) {
-      const empty = this.section(root, 'Today\'s note');
-      empty.createEl('p', { cls: 'clarity-hint', text: 'Today\'s note does not exist yet. Creating it adds your planner items for today.' });
+      const empty = root.createDiv({ cls: 'clarity-start' });
+      empty.createEl('p', { text: 'No note for today yet. Creating it adds your planner items.' });
       this.button(empty, 'Create today\'s note', true, async () => {
         const f = await ensureDaily(this.app, s, today);
         await this.app.workspace.getLeaf(false).openFile(f);
@@ -148,9 +147,8 @@ export class TodayView extends ItemView {
     }
 
     // Next 7 days
-    const ag = this.section(root, 'Next 7 days');
     const agenda = upcomingAgenda(planner.recurring, today, 7);
-    if (!agenda.length) ag.createEl('p', { cls: 'clarity-hint', text: 'Nothing scheduled.' });
+    const ag = agenda.length ? this.section(root, 'Next 7 days') : createDiv();
     for (const day of agenda) {
       const dd = fromDateKey(day.date);
       const rowEl = ag.createDiv({ cls: 'clarity-agenda-day' });
@@ -165,36 +163,35 @@ export class TodayView extends ItemView {
 
     // Active projects
     const pj = this.section(root, 'Active projects');
+    pj.addClass('is-secondary');
     const projects = filesOfType(this.app, 'project', this.host.settings.templatesFolder).filter((f) => propsOf(this.app, f).status !== 'completed');
     const withDeadline = projects.map((f) => ({ f, deadline: String(propsOf(this.app, f).deadline ?? ''), priority: priorityOf(propsOf(this.app, f).priority) }));
     withDeadline.sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || (a.deadline || '9999').localeCompare(b.deadline || '9999'));
     if (!withDeadline.length) pj.createEl('p', { cls: 'clarity-hint', text: 'No active projects.' });
     for (const { f, deadline, priority } of withDeadline) {
       const next = nextAction(await this.app.vault.cachedRead(f));
-      const rowEl = pj.createDiv({ cls: 'clarity-row' });
+      const rowEl = pj.createDiv({ cls: 'clarity-row clarity-project' });
+      rowEl.createSpan({ cls: `clarity-prio is-${priority}`, attr: { title: `${priority} priority`, 'aria-label': `${priority} priority` } });
       const main = rowEl.createDiv({ cls: 'clarity-main' });
-      main.createSpan({ cls: `clarity-prio is-${priority}`, attr: { title: `${priority} priority`, 'aria-label': `${priority} priority` } });
-      const link = main.createEl('a', { cls: 'clarity-link', text: f.basename, href: '#' });
+      const link = main.createEl('a', { cls: 'clarity-link', text: f.basename, href: '#', attr: { title: next ? f.basename : `${f.basename}: no next action yet` } });
       link.addEventListener('click', (e) => { e.preventDefault(); void this.app.workspace.getLeaf(false).openFile(f); });
-      main.createSpan({ cls: 'clarity-sub', text: next ? `Next: ${next}` : 'No next action. Add one or complete the project.' });
+      if (next) main.createSpan({ cls: 'clarity-sub', text: next, attr: { title: `Next: ${next}` } });
       if (/^\d{4}-\d{2}-\d{2}$/.test(deadline)) {
         const left = daysBetween(today, deadline);
         rowEl.createSpan({
           cls: `clarity-pill${left <= DUE_SOON_DAYS ? ' is-due' : ''}`,
-          text: left < 0 ? `${-left} days late` : `${left} days`,
+          text: left < 0 ? `${-left}d late` : `${left}d`,
         });
       }
     }
 
     // Knowledge: the raw insights and ideas, oldest first, so the unconnected ones stay in view.
-    const kn = this.section(root, 'Knowledge');
     const raw = [...filesOfType(this.app, 'insight', this.host.settings.templatesFolder), ...filesOfType(this.app, 'idea', this.host.settings.templatesFolder)]
       .filter((f) => propsOf(this.app, f).status !== 'linked')
       .sort((a, b) => String(propsOf(this.app, a).created ?? '').localeCompare(String(propsOf(this.app, b).created ?? '')) || a.basename.localeCompare(b.basename));
     if (raw.length) {
-      const h = kn.querySelector('h3');
-      h?.createSpan({ cls: 'clarity-count', text: `${raw.length} raw` });
-      kn.createEl('p', { cls: 'clarity-hint', text: 'Connect these to something so they can be used.' });
+      const kn = this.section(root, 'Knowledge', `${raw.length} to connect`);
+      kn.addClass('is-secondary');
       for (const f of raw.slice(0, RAW_SHOWN)) {
         const type = typeOf(this.app, f) ?? 'insight';
         const row = kn.createDiv({ cls: `clarity-raw-row is-${type}` });
@@ -203,13 +200,24 @@ export class TodayView extends ItemView {
         link.addEventListener('click', (e) => { e.preventDefault(); void this.app.workspace.getLeaf(e.ctrlKey || e.metaKey ? 'tab' : false).openFile(f); });
       }
       if (raw.length > RAW_SHOWN) kn.createEl('p', { cls: 'clarity-hint', text: `and ${raw.length - RAW_SHOWN} more` });
-    } else {
-      kn.createEl('p', { cls: 'clarity-hint', text: 'Every insight and idea is connected.' });
     }
 
     if (gen !== this.generation) return;
     this.contentEl.empty();
     while (root.firstChild) this.contentEl.appendChild(root.firstChild);
+  }
+
+  /** A day's habit ring, drawn as vector circles so it has the same thickness all round at any screen scaling. */
+  private renderRing(el: HTMLElement, ratio: number, day: number): void {
+    const svg = el.createSvg('svg', { attr: { viewBox: '0 0 30 30', 'aria-hidden': 'true' } });
+    const circle = { cx: 15, cy: 15, r: 14 };
+    svg.createSvg('circle', { cls: 'clarity-ring-track', attr: circle });
+    if (ratio > 0) {
+      // pathLength 100 makes the dash a percentage; a full ring takes no dash so it has no seam.
+      const dash: Record<string, string | number> = ratio < 1 ? { pathLength: 100, 'stroke-dasharray': `${ratio * 100} 100`, transform: 'rotate(-90 15 15)' } : {};
+      svg.createSvg('circle', { cls: 'clarity-ring-fill', attr: { ...circle, ...dash } });
+    }
+    el.createSpan({ cls: 'clarity-ring-day', text: String(day) });
   }
 
   private section(root: HTMLElement, title: string, count?: string): HTMLElement {
@@ -227,9 +235,9 @@ export class TodayView extends ItemView {
   }
 
   private renderReminders(root: HTMLElement, state: DailyState): void {
-    const sec = this.section(root, 'Reminders');
     const rem = [...state.reminders].sort((a, b) => a.time.localeCompare(b.time));
-    if (!rem.length) { sec.createEl('p', { cls: 'clarity-hint', text: 'No reminders today.' }); return; }
+    if (!rem.length) return;
+    const sec = this.section(root, 'Reminders');
     const now = new Date();
     const nowMin = now.getHours() * 60 + now.getMinutes();
     const next = nextReminderIndex(rem, nowMin);
@@ -271,7 +279,7 @@ export class TodayView extends ItemView {
       const dots = main.createDiv({ cls: 'clarity-dots', attr: { 'aria-hidden': 'true' } });
       for (let j = 6; j >= 0; j--) dots.createEl('i', { cls: doneOn(shiftDateKey(today, -j), h.text) ? 'is-on' : '' });
       const n = habitStreak(h.text, today, doneOn, STREAK_WINDOW);
-      row.createSpan({ cls: 'clarity-streak', text: n >= STREAK_WINDOW ? `${STREAK_WINDOW}+-day streak` : n ? `${n}-day streak` : 'No streak' });
+      if (n) row.createSpan({ cls: 'clarity-streak', text: n >= STREAK_WINDOW ? `${STREAK_WINDOW}+d` : `${n}d`, attr: { title: `${n}-day streak` } });
     }
   }
 }

@@ -71,7 +71,7 @@ describe('newCardNote', () => {
     const n = newCardNote('reference', { title: 'T', body: '', category: 'checklist' }, 'id3', '2026-11-14');
     expect(n.props.category).toBe('checklist');
     expect('status' in n.props).toBe(false);
-    expect(n.body).toBe('## Content\n');
+    expect(n.body).toBe('');
   });
 
   test('value lists match the note format', () => {
